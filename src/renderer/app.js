@@ -389,7 +389,7 @@ function openRgModal(rg = null) {
   $("rgModalTitle").textContent = isEdit ? `Edit ARRL Radiogram NR ${rg.msg_number}` : "New ARRL Radiogram";
   $("rgNumber").value = rg?.msg_number || "";
   $("rgPrecedence").value = rg?.precedence || s.default_precedence || "R";
-  $("rgHx").value = rg?.hx || "";
+  $("rgHx").value = rg?.hx ?? (rg ? "" : s.default_hx || "");
   $("rgDirection").value = rg?.direction || "INBOUND";
   $("rgOrigin").value = rg?.station_of_origin || s.operator_call || "W5CDN";
   $("rgPlace").value = rg?.place_of_origin ?? (rg ? "" : s.operator_qth || "");
@@ -547,8 +547,16 @@ async function openPreferencesModal(initialTab = "appearance") {
   updateThemeCardSelection(s.theme);
 
   $("setOpCall").value = s.operator_call;
+  $("setOpName").value = s.operator_name || "";
   $("setOpQth").value = s.operator_qth;
+  $("setHomeGrid").value = s.home_grid || "EM22";
+  $("setHomeCounty").value = s.home_county || "Smith";
+  $("setHomeState").value = s.home_state || "TX";
+  $("setLookupCacheTtl").value = String(s.lookup_cache_ttl_days || 30);
   $("setDefPrec").value = s.default_precedence;
+  $("setDefHx").value = s.default_hx || "";
+  $("setDefPrintLayout").value = s.default_print_layout || "1up";
+  $("setAutoSyncSec").value = String(s.auto_sync_interval_sec ?? 30);
   $("setNextNum").value = String(s.next_msg_number);
   $("setQrzUser").value = s.qrz_user || "";
   $("setQrzPass").value = "";
@@ -899,10 +907,14 @@ async function init() {
     if (!call) return showToast("Enter your Operator Callsign first");
     const res = await api.lookupCallsign(call, true);
     if (!res.found) return showToast(res.message || `No record for ${call}`);
+    if (res.name) $("setOpName").value = res.name;
     if (res.qth || res.city_state_zip) {
       $("setOpQth").value = res.qth || res.city_state_zip;
     }
-    showToast(`Filled ${res.callsign} QTH from ${res.source.toUpperCase()}`);
+    if (res.grid) $("setHomeGrid").value = res.grid;
+    if (res.county) $("setHomeCounty").value = res.county;
+    if (res.state) $("setHomeState").value = res.state;
+    showToast(`Filled ${res.callsign} profile from ${res.source.toUpperCase()}`);
   });
 
   $("rgMessageText").addEventListener("input", updateComposerCheck);
@@ -946,7 +958,7 @@ async function init() {
   $("btnPrintSelected2Up").addEventListener("click", () => {
     const ids = state.checkedIds.size ? [...state.checkedIds] : state.radiograms.map((r) => r.id);
     if (!ids.length) return showToast("No radiograms to print");
-    api.printRadiograms(ids, "2up");
+    api.printRadiograms(ids, state.settings?.default_print_layout || "2up");
   });
   $("btnPushPacket").addEventListener("click", () => openDigitalPushModal("packet"));
   $("btnPushWinlink").addEventListener("click", () => openDigitalPushModal("winlink"));
@@ -1131,12 +1143,39 @@ async function init() {
     tr.classList.toggle("hidden", !res.transcript);
   });
 
+  let autoSyncTimer = null;
+  const resetAutoSyncTimer = () => {
+    if (autoSyncTimer) {
+      clearInterval(autoSyncTimer);
+      autoSyncTimer = null;
+    }
+    const sec = Number(state.settings?.auto_sync_interval_sec ?? 30);
+    if (Number.isFinite(sec) && sec >= 5) {
+      autoSyncTimer = setInterval(async () => {
+        const res = await api.importSharedFolder();
+        if (res.imported > 0) {
+          await refreshAll();
+          showToast(`Auto-imported ${res.imported} radiogram(s) from shared folder`);
+        }
+      }, sec * 1000);
+    }
+  };
+  resetAutoSyncTimer();
+
   $("settingsForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     state.settings = await api.updateSettings({
       operator_call: $("setOpCall").value.trim(),
+      operator_name: $("setOpName").value.trim(),
       operator_qth: $("setOpQth").value.trim(),
+      home_grid: $("setHomeGrid").value.trim(),
+      home_county: $("setHomeCounty").value.trim(),
+      home_state: $("setHomeState").value.trim(),
+      lookup_cache_ttl_days: Number.parseInt($("setLookupCacheTtl").value, 10) || 30,
       default_precedence: $("setDefPrec").value,
+      default_hx: $("setDefHx").value.trim(),
+      default_print_layout: $("setDefPrintLayout").value,
+      auto_sync_interval_sec: Number.parseInt($("setAutoSyncSec").value, 10) || 0,
       next_msg_number: Number.parseInt($("setNextNum").value, 10) || 1,
       radiograms_dir: $("setRgDir").value.trim(),
       theme: state.draftTheme,
@@ -1168,8 +1207,9 @@ async function init() {
     applyAppearance(state.settings);
     updateTopbarTelemetry();
     syncDigitalButtonsVisibility();
+    resetAutoSyncTimer();
     $("settingsModal").classList.add("hidden");
-    showToast("Preferences saved");
+    showToast("Preferences saved & synced to W5CDN Suite");
     await refreshAll();
   });
 

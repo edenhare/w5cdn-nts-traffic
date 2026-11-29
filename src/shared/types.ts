@@ -9,10 +9,13 @@ export type {
   DockPosition,
   InstallMode,
   MonoFontId,
+  NtsPrintLayout,
   PanelLayoutEntry,
   RadiogramDirection,
   RadiogramPrecedence,
   RadiogramStatus,
+  SuitePreferenceGroupMeta,
+  SuiteSharedPreferences,
   SvcTemplateKind,
   ThemeId,
   UiFontId,
@@ -22,10 +25,12 @@ export type {
 import type {
   DigitalRoutingSettings,
   MonoFontId,
+  NtsPrintLayout,
   PanelLayoutEntry,
   RadiogramDirection,
   RadiogramPrecedence,
   RadiogramStatus,
+  SuitePreferenceGroupMeta,
   ThemeId,
   UiFontId,
 } from "w5cdn-suite-core";
@@ -181,7 +186,12 @@ export interface AppSettings {
   install_mode: string;
   data_dir: string;
   operator_call: string;
+  operator_name: string;
   operator_qth: string;
+  home_grid: string;
+  home_county: string;
+  home_state: string;
+  lookup_cache_ttl_days: number;
   radiograms_dir: string;
   theme: ThemeId;
   ui_font: UiFontId;
@@ -190,16 +200,25 @@ export interface AppSettings {
   callsign_size: number;
   panel_layout: Record<string, PanelLayoutEntry>;
   default_precedence: RadiogramPrecedence;
+  default_hx: string;
+  default_print_layout: NtsPrintLayout;
+  auto_sync_interval_sec: number;
   next_msg_number: number;
   qrz_user: string;
   qrz_pass_set: boolean;
   qrz_configured: boolean;
   digital: DigitalRoutingSettings;
+  preference_groups?: readonly SuitePreferenceGroupMeta[];
 }
 
 export interface SettingsUpdatePatch {
   operator_call?: string;
+  operator_name?: string;
   operator_qth?: string;
+  home_grid?: string;
+  home_county?: string;
+  home_state?: string;
+  lookup_cache_ttl_days?: number;
   radiograms_dir?: string;
   theme?: ThemeId;
   ui_font?: UiFontId;
@@ -208,6 +227,9 @@ export interface SettingsUpdatePatch {
   callsign_size?: number;
   panel_layout?: Record<string, PanelLayoutEntry>;
   default_precedence?: RadiogramPrecedence;
+  default_hx?: string;
+  default_print_layout?: NtsPrintLayout;
+  auto_sync_interval_sec?: number;
   next_msg_number?: number;
   qrz_user?: string;
   qrz_pass?: string;
