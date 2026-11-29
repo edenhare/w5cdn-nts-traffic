@@ -67,6 +67,12 @@ export function startTestHttpServer(
           case "applyUpdate":
             result = await svc.applyUpdate();
             break;
+          case "listSuiteApps":
+            result = svc.listSuiteApps();
+            break;
+          case "launchSuiteApp":
+            result = svc.launchSuiteApp(String(args[0] || "") as never);
+            break;
           case "lookupCallsign":
             result = await svc.lookupCallsign(String(args[0] || ""), Boolean(args[1]));
             break;

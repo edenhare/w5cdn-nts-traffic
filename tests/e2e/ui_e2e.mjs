@@ -161,13 +161,66 @@ async function run() {
     await page.click('#settingsForm button[type="submit"]');
     await page.waitForSelector("#settingsModal", { state: "hidden" });
 
-    // 6. Verify Monthly SAR modal
+    // 6. Verify Monthly SAR modal, Keyboard Shortcuts modal, Panel Collapse & Smart Suite Switcher
     await page.click("#btnSarModal");
     await page.waitForSelector("#sarModal:not(.hidden)");
     const sarText = await page.locator("#sarGrid").innerText();
     assert.ok(sarText.includes("Originated (O)"), "SAR grid missing Originated card");
     await page.click('#sarModal [data-close="sarModal"]');
     await page.waitForSelector("#sarModal", { state: "hidden" });
+
+    // Keyboard Shortcuts Modal
+    await page.click("#btnShortcuts");
+    await page.waitForSelector("#shortcutsModal:not(.hidden)");
+    assert.ok((await page.locator("#shortcutsModal .shortcut-item").count()) >= 8);
+    await page.click('#shortcutsModal [data-close="shortcutsModal"]');
+    await page.waitForSelector("#shortcutsModal", { state: "hidden" });
+
+    // Collapsible dock panel toggle
+    await page.click('[data-panel-collapse="queues"]');
+    assert.ok(await page.evaluate(() => document.getElementById("panelQueues").classList.contains("pane-collapsed")));
+    await page.click('[data-panel-collapse="queues"]');
+    assert.ok(!(await page.evaluate(() => document.getElementById("panelQueues").classList.contains("pane-collapsed"))));
+
+    // Smart Suite App Switcher:
+    // Case A: 0 other apps installed -> switcher is completely hidden
+    const emptyInstallRoot = path.join(tmpDir, "empty-suite-install");
+    fs.mkdirSync(emptyInstallRoot, { recursive: true });
+    svc.setSuiteDiscoveryOptions({
+      sharedDir: path.join(tmpDir, "empty-shared"),
+      installRoots: [emptyInstallRoot],
+      workspaceParentDir: emptyInstallRoot,
+      includeDefaultInstallRoots: false,
+    });
+    await page.evaluate(() => window.refreshSuiteAppSwitcher());
+    assert.ok(
+      await page.evaluate(() => document.getElementById("suiteAppSwitcher").classList.contains("hidden")),
+      "Suite switcher must be hidden when 0 other apps are installed"
+    );
+
+    // Case B: Only 1 other app installed (Net Logger) -> switcher is visible and ONLY shows Net Logger (not RadioPlanner)
+    const netLoggerExe = path.join(emptyInstallRoot, "NetLogger", "W5CDN Net Logger.exe");
+    fs.mkdirSync(path.dirname(netLoggerExe), { recursive: true });
+    fs.writeFileSync(netLoggerExe, "binary");
+    await page.evaluate(() => window.refreshSuiteAppSwitcher());
+    assert.ok(
+      !(await page.evaluate(() => document.getElementById("suiteAppSwitcher").classList.contains("hidden"))),
+      "Suite switcher must be visible when 1 other app is installed"
+    );
+    const oneAppIds = await page.locator("#suiteAppSwitcher [data-suite-launch]").evaluateAll((els) =>
+      els.map((e) => e.getAttribute("data-suite-launch"))
+    );
+    assert.deepEqual(oneAppIds, ["Net-Logger"], "Suite switcher must only show installed app (Net-Logger)");
+
+    // Case C: 2 other apps installed (Net Logger + RadioPlanner) -> switcher shows both
+    const rpExe = path.join(emptyInstallRoot, "RadioPlanner", "W5CDN RadioPlanner.exe");
+    fs.mkdirSync(path.dirname(rpExe), { recursive: true });
+    fs.writeFileSync(rpExe, "binary");
+    await page.evaluate(() => window.refreshSuiteAppSwitcher());
+    const twoAppIds = await page.locator("#suiteAppSwitcher [data-suite-launch]").evaluateAll((els) =>
+      els.map((e) => e.getAttribute("data-suite-launch"))
+    );
+    assert.deepEqual(twoAppIds, ["Net-Logger", "RadioPlanner"], "Suite switcher must show both installed sibling apps");
 
     assert.equal(pageErrors.length, 0, `Page errors: ${pageErrors.join("; ")}`);
     assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join("; ")}`);

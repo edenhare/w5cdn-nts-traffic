@@ -22,6 +22,9 @@
   --danger: #f43f5e;
   --danger-text: #fda4af;
   --warn-bg: rgba(245, 158, 11, 0.16);
+  --accent-bg: rgba(56, 189, 248, 0.18);
+  --success-bg: rgba(16, 185, 129, 0.18);
+  --danger-bg: rgba(244, 63, 94, 0.2);
   --selected-bg: #183252;
   --backdrop: rgba(4, 8, 14, 0.76);
   --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -298,10 +301,27 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .on-air-beacon {
   font-size: 0.74em; font-weight: 800; font-family: var(--font-mono);
   color: var(--success-text); padding: 1px 6px; border-radius: 999px;
-  background: rgba(16, 185, 129, 0.16);
+  background: var(--success-bg);
 }
 .on-air-beacon.warn {
   color: var(--amber-text); background: var(--warn-bg);
+}
+
+.suite-switcher {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px;
+  border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border-strong);
+}
+.suite-switcher-label {
+  font-size: 0.68em; font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--muted); padding: 0 2px;
+}
+.suite-app-btn {
+  padding: 2px 7px; border-radius: 999px; font-size: 0.74em; font-weight: 700;
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+  cursor: pointer; font-family: inherit;
+}
+.suite-app-btn:hover {
+  border-color: var(--accent); color: var(--accent);
 }
 
 .clocks {
@@ -327,9 +347,9 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 }
 .btn:hover { filter: brightness(1.08); }
 .btn-primary { background: var(--accent); color: var(--accent-text); border-color: transparent; }
-.btn-amber { background: var(--amber); color: #111; border-color: transparent; }
-.btn-success { background: var(--success); color: #052014; border-color: transparent; }
-.btn-danger { background: var(--danger); color: #fff; border-color: transparent; }
+.btn-amber { background: var(--amber); color: var(--accent-text); border-color: transparent; }
+.btn-success { background: var(--success); color: var(--accent-text); border-color: transparent; }
+.btn-danger { background: var(--danger); color: var(--text); border-color: transparent; }
 .btn-ghost { background: transparent; border-color: transparent; }
 .btn-sm { padding: 4px 9px; font-size: 0.82em; }
 .btn-xs { padding: 3px 7px; font-size: 0.76em; }
@@ -375,15 +395,31 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .dock-zone.dock-vertical {
   display: flex; flex-direction: column; min-height: 0; overflow: hidden;
 }
-#dockLeft { width: 245px; flex-shrink: 0; border-right: 1px solid var(--border); }
-#dockRight { width: 430px; flex-shrink: 0; border-left: 1px solid var(--border); }
+#dockLeft { width: var(--dock-left-w, 245px); min-width: 180px; flex-shrink: 0; border-right: 1px solid var(--border); }
+#dockRight { width: var(--dock-right-w, 430px); min-width: 240px; flex-shrink: 0; border-left: 1px solid var(--border); }
 .dock-zone.dock-horizontal {
-  display: flex; flex-direction: row; max-height: 36vh; min-height: 160px;
+  display: flex; flex-direction: row; height: var(--dock-h-size, 230px); max-height: 45vh; min-height: 130px;
   border-bottom: 1px solid var(--border); overflow: auto;
 }
-#dockBottom { border-bottom: none; border-top: 1px solid var(--border); }
+#dockTop { height: var(--dock-top-h, 230px); }
+#dockBottom { height: var(--dock-bottom-h, 230px); border-bottom: none; border-top: 1px solid var(--border); }
 .dock-zone.dock-horizontal > .dock-panel { flex: 1; min-width: 280px; }
 .dock-zone.dock-vertical > .dock-panel { flex: 1; min-height: 0; }
+
+.dock-resizer {
+  flex: 0 0 5px; background: transparent; transition: background 0.12s;
+  touch-action: none; user-select: none;
+}
+.dock-resizer:hover, .dock-resizer.dragging {
+  background: var(--accent);
+}
+.dock-resizer-v { cursor: col-resize; width: 5px; }
+.dock-resizer-h { cursor: row-resize; height: 5px; }
+
+.dock-panel { display: flex; flex-direction: column; min-height: 0; }
+.dock-panel-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.dock-panel.pane-collapsed { flex: 0 0 auto !important; min-height: 0 !important; }
+.dock-panel.pane-collapsed > .dock-panel-body { display: none !important; }
 
 .dock-panel-header {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -457,11 +493,11 @@ textarea.input { resize: vertical; line-height: 1.45; }
 .traffic-table tbody tr.selected { background: var(--selected-bg); }
 
 .badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 0.74em; font-weight: 700; }
-.badge-prec-P, .badge-prec-EMERGENCY { background: rgba(244, 63, 94, 0.2); color: var(--danger-text); }
+.badge-prec-P, .badge-prec-EMERGENCY { background: var(--danger-bg); color: var(--danger-text); }
 .badge-prec-W { background: var(--warn-bg); color: var(--amber-text); }
 .badge-prec-R { background: var(--surface-2); color: var(--muted); }
-.badge-status-DELIVERED, .badge-status-RELAYED { background: rgba(16, 185, 129, 0.18); color: var(--success-text); }
-.badge-status-LISTED, .badge-status-ASSIGNED { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+.badge-status-DELIVERED, .badge-status-RELAYED { background: var(--success-bg); color: var(--success-text); }
+.badge-status-LISTED, .badge-status-ASSIGNED { background: var(--accent-bg); color: var(--accent); }
 .badge-alert { background: var(--warn-bg); color: var(--amber-text); }
 
 .detail-pane { padding: 10px 14px; overflow-y: auto; background: var(--bg); }
@@ -627,6 +663,12 @@ textarea.input { resize: vertical; line-height: 1.45; }
   display: flex; justify-content: space-between; align-items: center;
 }
 .sar-val { font-size: 1.2em; font-weight: 800; font-family: var(--font-mono); }
+
+.shortcuts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+.shortcut-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.88em;
+}
 
 .toast {
   position: fixed; bottom: 34px; right: 16px; z-index: 90;

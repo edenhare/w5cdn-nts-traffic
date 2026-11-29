@@ -23,6 +23,8 @@ function createHttpRpcBridge() {
     restoreBackup: () => rpc("restoreBackup"),
     checkUpdate: () => rpc("checkUpdate"),
     applyUpdate: () => rpc("applyUpdate"),
+    listSuiteApps: () => rpc("listSuiteApps"),
+    launchSuiteApp: (targetAppId) => rpc("launchSuiteApp", targetAppId),
     lookupCallsign: (call, refresh) => rpc("lookupCallsign", call, refresh),
     testQrzLogin: (creds) => rpc("testQrzLogin", creds),
     testDigitalConnection: (override) => rpc("testDigitalConnection", override),
@@ -182,9 +184,19 @@ function applyPanelLayout(layoutInput) {
     panelEl.classList.toggle("hidden", !cfg.visible);
   }
 
-  for (const [, zoneEl] of Object.entries(zones)) {
+  const resizers = {
+    left: $("resizerLeft"),
+    right: $("resizerRight"),
+    top: $("resizerTop"),
+    bottom: $("resizerBottom"),
+  };
+
+  for (const [zoneKey, zoneEl] of Object.entries(zones)) {
     const hasVisibleChild = [...zoneEl.children].some((ch) => !ch.classList.contains("hidden"));
     zoneEl.classList.toggle("hidden", !hasVisibleChild);
+    if (resizers[zoneKey]) {
+      resizers[zoneKey].classList.toggle("hidden", !hasVisibleChild);
+    }
   }
 
   $("vfoCluster").classList.toggle("hidden", !layout.vfo.visible);
@@ -211,6 +223,91 @@ function applyPanelLayout(layoutInput) {
 
 async function persistPanelLayout() {
   state.settings = await api.updateSettings({ panel_layout: state.panelLayout });
+}
+
+async function refreshSuiteAppSwitcher() {
+  const switcher = $("suiteAppSwitcher");
+  if (!switcher || typeof api.listSuiteApps !== "function") return;
+  try {
+    const res = await api.listSuiteApps();
+    const otherApps = Array.isArray(res?.otherApps) ? res.otherApps : [];
+    if (!res?.visible || otherApps.length === 0) {
+      switcher.classList.add("hidden");
+      switcher.innerHTML = "";
+      return;
+    }
+    switcher.classList.remove("hidden");
+    switcher.innerHTML =
+      `<span class="suite-switcher-label">SUITE</span>` +
+      otherApps
+        .map(
+          (app) =>
+            `<button type="button" class="suite-app-btn" data-suite-launch="${escHtml(app.id)}" title="Launch ${escHtml(app.name)}">${escHtml(app.shortLabel)} ↗</button>`
+        )
+        .join("");
+    switcher.querySelectorAll("[data-suite-launch]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const targetId = btn.dataset.suiteLaunch;
+        const launchRes = await api.launchSuiteApp(targetId);
+        showToast(launchRes?.detail || `Launching ${targetId}`);
+      });
+    });
+  } catch {
+    switcher.classList.add("hidden");
+    switcher.innerHTML = "";
+  }
+}
+
+function initDockResizers() {
+  const stage = $("dockStage");
+  if (!stage) return;
+  document.querySelectorAll(".dock-resizer").forEach((resizer) => {
+    resizer.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const zone = resizer.dataset.resizeZone;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const leftW = $("dockLeft")?.getBoundingClientRect().width || 245;
+      const rightW = $("dockRight")?.getBoundingClientRect().width || 430;
+      const topH = $("dockTop")?.getBoundingClientRect().height || 230;
+      const bottomH = $("dockBottom")?.getBoundingClientRect().height || 230;
+      resizer.classList.add("dragging");
+
+      const onMove = (ev) => {
+        if (zone === "left") {
+          const next = Math.max(180, Math.min(540, Math.round(leftW + (ev.clientX - startX))));
+          document.documentElement.style.setProperty("--dock-left-w", `${next}px`);
+        } else if (zone === "right") {
+          const next = Math.max(240, Math.min(680, Math.round(rightW - (ev.clientX - startX))));
+          document.documentElement.style.setProperty("--dock-right-w", `${next}px`);
+        } else if (zone === "top") {
+          const next = Math.max(130, Math.min(440, Math.round(topH + (ev.clientY - startY))));
+          document.documentElement.style.setProperty("--dock-top-h", `${next}px`);
+        } else if (zone === "bottom") {
+          const next = Math.max(130, Math.min(440, Math.round(bottomH - (ev.clientY - startY))));
+          document.documentElement.style.setProperty("--dock-bottom-h", `${next}px`);
+        }
+      };
+
+      const onUp = () => {
+        resizer.classList.remove("dragging");
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    });
+  });
+
+  document.querySelectorAll("[data-panel-collapse]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pId = btn.dataset.panelCollapse;
+      const panelEl = pId === "queues" ? $("panelQueues") : $("detailPane");
+      if (!panelEl) return;
+      const collapsed = panelEl.classList.toggle("pane-collapsed");
+      btn.textContent = collapsed ? "▸" : "▾";
+    });
+  });
 }
 
 function updateTopbarTelemetry() {
@@ -812,6 +909,7 @@ async function init() {
   $("lookupSourcePill").addEventListener("click", () => openPreferencesModal("operator"));
   $("btnSettings").addEventListener("click", () => openPreferencesModal("appearance"));
   $("btnRailPrefs").addEventListener("click", () => openPreferencesModal("appearance"));
+  $("btnShortcuts").addEventListener("click", () => $("shortcutsModal").classList.remove("hidden"));
   $("btnCancelPrefs").addEventListener("click", closePreferencesRevert);
   $("btnCancelPrefsTop").addEventListener("click", closePreferencesRevert);
 
@@ -1244,6 +1342,12 @@ async function init() {
     } else if (e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openNewBookModal();
+    } else if (
+      e.key === "?" &&
+      !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName || "")
+    ) {
+      e.preventDefault();
+      $("shortcutsModal").classList.remove("hidden");
     } else if (e.key === "Escape") {
       document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((el) => {
         if (el.id === "settingsModal") closePreferencesRevert();
@@ -1252,8 +1356,11 @@ async function init() {
     }
   });
 
+  initDockResizers();
+  await refreshSuiteAppSwitcher();
   await refreshAll();
   void runUpdateCheck(true);
 }
 
+window.refreshSuiteAppSwitcher = refreshSuiteAppSwitcher;
 init();
