@@ -145,7 +145,8 @@ export function createNtsServiceLayer(
             from_cache: true,
           };
         }
-        const sharedCached = readSharedOperatorCache(sharedDir, clean, s.lookup_cache_ttl_days || 30);
+        const operatorCacheDir = path.dirname(s.radiograms_dir || db.baseDir);
+        const sharedCached = readSharedOperatorCache(operatorCacheDir, clean, s.lookup_cache_ttl_days || 30);
         if (sharedCached) {
           db.cacheOperatorLookup(sharedCached);
           return sharedCached;
@@ -154,7 +155,7 @@ export function createNtsServiceLayer(
       const res = await lookupClient.lookup(clean, s.qrz_user, db.getSecret("qrz_pass"), fetchImpl);
       if (res.found) {
         db.cacheOperatorLookup(res);
-        writeSharedOperatorCache(sharedDir, res);
+        writeSharedOperatorCache(path.dirname(s.radiograms_dir || db.baseDir), res);
       }
       return res;
     },
