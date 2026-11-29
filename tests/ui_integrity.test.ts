@@ -84,5 +84,11 @@ describe("Static UI integrity, theme hygiene, and JS safety", () => {
     expect(script).not.toMatch(/\bnew\s+Function\s*\(/);
     expect(script).not.toMatch(/\bdocument\.write\s*\(/);
     execFileSync(process.execPath, ["--check", APP_JS]);
+
+    for (const rel of ["start.sh", "scripts/install_linux_desktop.sh"]) {
+      const shPath = path.join(ROOT, rel);
+      expect(fs.existsSync(shPath), `Missing Linux launcher ${rel}`).toBe(true);
+      expect(fs.readFileSync(shPath, "utf-8")).not.toContain("\r\n");
+    }
   });
 });

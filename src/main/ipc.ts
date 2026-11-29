@@ -22,9 +22,11 @@ import {
   formatArrlRadiogramText,
   launchInstalledSuiteApp,
   pushRadiogramDigital,
+  readSharedOperatorCache,
   registerInstalledSuiteApp,
   safeUpdateErrorMessage,
   testBpqTelnetConnection,
+  writeSharedOperatorCache,
 } from "w5cdn-suite-core";
 import type {
   BookCreateInput,
@@ -118,6 +120,7 @@ export function createNtsServiceLayer(
     },
     lookupCallsign: async (callsign: string, refresh = false) => {
       const clean = (callsign || "").trim().toUpperCase();
+      const s = db.getSettings();
       if (!refresh) {
         const cached = db.getCachedOperator(clean);
         if (db.isOperatorCacheFresh(cached) && cached && (cached.name || cached.city_state_zip)) {
@@ -142,11 +145,16 @@ export function createNtsServiceLayer(
             from_cache: true,
           };
         }
+        const sharedCached = readSharedOperatorCache(sharedDir, clean, s.lookup_cache_ttl_days || 30);
+        if (sharedCached) {
+          db.cacheOperatorLookup(sharedCached);
+          return sharedCached;
+        }
       }
-      const s = db.getSettings();
       const res = await lookupClient.lookup(clean, s.qrz_user, db.getSecret("qrz_pass"), fetchImpl);
       if (res.found) {
         db.cacheOperatorLookup(res);
+        writeSharedOperatorCache(sharedDir, res);
       }
       return res;
     },
