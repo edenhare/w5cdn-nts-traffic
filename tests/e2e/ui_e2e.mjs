@@ -134,7 +134,20 @@ async function run() {
       document.getElementById("updateStatusText")?.textContent?.includes("up to date")
     );
 
-    // 5. Switch across all 9 W5CDN themes cleanly
+    // 5. Switch across all 9 W5CDN themes cleanly & verify Preferences dialog scrollbar
+    await page.click('[data-pref-tab="operator"]');
+    const prefScrollCheck = await page.evaluate(() => {
+      const body = document.querySelector("#settingsModal .modal-body");
+      const style = window.getComputedStyle(body);
+      return {
+        overflowY: style.overflowY,
+        clientHeight: body.clientHeight,
+        scrollHeight: body.scrollHeight,
+      };
+    });
+    assert.equal(prefScrollCheck.overflowY, "scroll", "Expected Preferences modal-body overflow-y: scroll");
+    assert.ok(prefScrollCheck.clientHeight > 0, "Expected Preferences modal-body to have bounded height");
+
     await page.click('[data-pref-tab="appearance"]');
     for (const theme of [
       "daylight", "paper-warm", "eoc-light", "sky-breeze",
