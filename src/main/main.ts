@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { app, BrowserWindow, Menu } from "electron";
+import { app, BrowserWindow, Menu, shell } from "electron";
+import { sanitizeHttpUrl } from "w5cdn-suite-core";
 import { TrafficDatabase } from "./db";
 import { registerIpcHandlers } from "./ipc";
 import { loadConfigFile, resolveSuitePaths } from "./suitePaths";
@@ -27,15 +28,20 @@ async function createWindow(): Promise<void> {
   loadConfigFile(paths.sharedConfigPath);
 
   trafficDb = await TrafficDatabase.open(paths.dbPath, paths.sharedRadiogramsDir, paths.sharedOutboxDir);
-  registerIpcHandlers(trafficDb, () => mainWindow);
+  trafficDb.importSharedRadiogramsFromFolder();
+  registerIpcHandlers(
+    trafficDb,
+    () => mainWindow,
+    () => app.quit()
+  );
 
   const iconPath = path.join(__dirname, "..", "renderer", process.platform === "win32" ? "icon.ico" : "icon.png");
 
   mainWindow = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 960,
-    minHeight: 640,
+    width: 1400,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 680,
     show: !isSmoke,
     title: "W5CDN NTS Traffic Manager",
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
@@ -46,6 +52,17 @@ async function createWindow(): Promise<void> {
       sandbox: true,
       spellcheck: true,
     },
+  });
+
+  mainWindow.setMenuBarVisibility(false);
+
+  // Open safe external http/https links in default OS browser
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const safe = sanitizeHttpUrl(url);
+    if (safe) {
+      void shell.openExternal(safe);
+    }
+    return { action: "deny" };
   });
 
   // Enable right-click native OS spellcheck suggestions on editable fields
@@ -62,6 +79,9 @@ async function createWindow(): Promise<void> {
     }
     if (params.isEditable) {
       menuItems.push(
+        { role: "undo" },
+        { role: "redo" },
+        { type: "separator" },
         { role: "cut" },
         { role: "copy" },
         { role: "paste" },
@@ -69,7 +89,7 @@ async function createWindow(): Promise<void> {
         { role: "selectAll" }
       );
     } else if (params.selectionText) {
-      menuItems.push({ role: "copy" });
+      menuItems.push({ role: "copy" }, { role: "selectAll" });
     }
     if (menuItems.length > 0) {
       Menu.buildFromTemplate(menuItems).popup();

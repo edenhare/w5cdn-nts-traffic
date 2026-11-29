@@ -2,37 +2,270 @@ import fs from "node:fs";
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import {
   ARL_TEXTS,
+  CallsignLookupClient,
+  type UpdateCheckResult,
+  applyGitUpdate,
+  applyStandaloneUpdate,
+  buildNtsBbsSubject,
   buildPrintableHtml,
   buildServiceMessageDraft,
+  checkForUpdate,
   currentUtcCompact,
+  detectInstallMode,
   formatArrlBookText,
   formatArrlRadiogramText,
-} from "../shared/arrl";
+  pushRadiogramDigital,
+  safeUpdateErrorMessage,
+  testBpqTelnetConnection,
+} from "w5cdn-suite-core";
 import type {
   BookCreateInput,
+  CallsignLookupResult,
   DigitalPushRequest,
   QueueView,
   RadiogramInput,
   SettingsUpdatePatch,
   SvcTemplateKind,
 } from "../shared/types";
-import type { TrafficDatabase } from "./db";
-import { buildNtsBbsSubject, pushRadiogramDigital, testBpqTelnetConnection } from "./digital";
-import { CallsignLookupClient } from "./lookup";
+import { APP_NAME, APP_VERSION, type TrafficDatabase, UPDATE_REPO } from "./db";
+
+export interface NtsServiceLayer {
+  getSettings: () => ReturnType<TrafficDatabase["getSettings"]>;
+  updateSettings: (patch: SettingsUpdatePatch) => ReturnType<TrafficDatabase["updateSettings"]>;
+  importSharedFolder: () => { imported: number };
+  exportBackupZipBytes: () => Promise<Buffer>;
+  restoreBackupFromBuffer: (bytes: Buffer | Uint8Array) => Promise<{ ok: boolean; restored_radiograms: number; message: string }>;
+  lookupCallsign: (callsign: string, refresh?: boolean) => Promise<CallsignLookupResult>;
+  testQrzLogin: (creds?: { user?: string; pass?: string }) => Promise<{ ok: boolean; message: string }>;
+  testDigitalConnection: (override?: { bpq_pass?: string }) => Promise<{ ok: boolean; message: string; transcript: string }>;
+  getDefaultBbsSubject: (id: number) => string;
+  pushRadiogramDigital: (req: DigitalPushRequest) => Promise<Record<string, unknown>>;
+  listArlTexts: () => typeof ARL_TEXTS;
+  listRadiograms: (opts?: { queue?: QueueView; search?: string; bookId?: number | null }) => ReturnType<TrafficDatabase["listRadiograms"]>;
+  getQueueCounts: () => ReturnType<TrafficDatabase["getQueueCounts"]>;
+  getRadiogram: (id: number) => ReturnType<TrafficDatabase["getRadiogram"]>;
+  createRadiogram: (input: RadiogramInput) => ReturnType<TrafficDatabase["createRadiogram"]>;
+  updateRadiogram: (id: number, patch: RadiogramInput) => ReturnType<TrafficDatabase["updateRadiogram"]>;
+  deleteRadiogram: (id: number) => ReturnType<TrafficDatabase["deleteRadiogram"]>;
+  getHandlingLog: (id: number) => ReturnType<TrafficDatabase["getHandlingLog"]>;
+  formatRadiogramText: (id: number) => string;
+  buildSvcDraft: (id: number, kind: SvcTemplateKind) => RadiogramInput;
+  listBooks: () => ReturnType<TrafficDatabase["listBooks"]>;
+  createBook: (input: BookCreateInput) => ReturnType<TrafficDatabase["createBook"]>;
+  formatBookText: (bookId: number) => string;
+  getMonthlySarStats: (month: string) => ReturnType<TrafficDatabase["getMonthlySarStats"]>;
+  checkUpdate: () => Promise<UpdateCheckResult>;
+  applyUpdate: () => Promise<Record<string, unknown>>;
+}
+
+export function createNtsServiceLayer(
+  db: TrafficDatabase,
+  opts?: {
+    fetchImpl?: typeof fetch;
+    offlineOnly?: boolean;
+    onRestartRequested?: () => void;
+  }
+): NtsServiceLayer {
+  const lookupClient = new CallsignLookupClient(`W5CDN-NTSTraffic/${APP_VERSION}`);
+  const fetchImpl = opts?.fetchImpl ?? fetch;
+
+  return {
+    getSettings: () => db.getSettings(),
+    updateSettings: (patch: SettingsUpdatePatch) => {
+      if (patch.qrz_user !== undefined || patch.qrz_pass !== undefined || patch.clear_qrz_pass) {
+        lookupClient.resetSession();
+      }
+      const next = db.updateSettings(patch);
+      if (patch.radiograms_dir !== undefined) {
+        db.importSharedRadiogramsFromFolder(next.radiograms_dir);
+      }
+      return next;
+    },
+    importSharedFolder: () => db.importSharedRadiogramsFromFolder(),
+    exportBackupZipBytes: () => db.exportBackupZipBytes(),
+    restoreBackupFromBuffer: async (bytes) => {
+      const res = await db.restoreBackupFromBuffer(bytes);
+      lookupClient.resetSession();
+      return res;
+    },
+    lookupCallsign: async (callsign: string, refresh = false) => {
+      const clean = (callsign || "").trim().toUpperCase();
+      if (!refresh) {
+        const cached = db.getCachedOperator(clean);
+        if (db.isOperatorCacheFresh(cached) && cached && (cached.name || cached.city_state_zip)) {
+          return {
+            found: true,
+            source: "cache",
+            callsign: cached.callsign,
+            name: cached.name,
+            address: cached.address,
+            city: "",
+            state: "",
+            zip: "",
+            city_state_zip: cached.city_state_zip,
+            county: "",
+            qth: cached.qth,
+            grid: cached.grid,
+            lat: null,
+            lon: null,
+            country: "",
+            license_class: "",
+            email: cached.email,
+            from_cache: true,
+          };
+        }
+      }
+      const s = db.getSettings();
+      const res = await lookupClient.lookup(clean, s.qrz_user, db.getSecret("qrz_pass"), fetchImpl);
+      if (res.found) {
+        db.cacheOperatorLookup(res);
+      }
+      return res;
+    },
+    testQrzLogin: async (creds?: { user?: string; pass?: string }) => {
+      const s = db.getSettings();
+      const user = creds?.user !== undefined ? creds.user : s.qrz_user;
+      const pass = creds?.pass ? creds.pass : db.getSecret("qrz_pass");
+      return lookupClient.testQrzLogin(user, pass, fetchImpl);
+    },
+    testDigitalConnection: async (override?: { bpq_pass?: string }) => {
+      const s = db.getSettings();
+      if (s.digital.method === "outbox") {
+        const target = s.digital.outbox_dir || "outbox";
+        fs.mkdirSync(target, { recursive: true });
+        return { ok: true, message: `Outbox folder ready: ${target}`, transcript: "" };
+      }
+      if (s.digital.method === "pat") {
+        if (!s.digital.pat_url) {
+          return { ok: false, message: "Enter your Pat Web UI URL first.", transcript: "" };
+        }
+        try {
+          const resp = await fetchImpl(s.digital.pat_url);
+          return {
+            ok: resp.ok,
+            message: resp.ok ? `Pat Web UI reachable (${resp.status}).` : `Pat Web UI returned HTTP ${resp.status}.`,
+            transcript: "",
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            message: `Could not reach Pat Web UI: ${err instanceof Error ? err.message : String(err)}`,
+            transcript: "",
+          };
+        }
+      }
+      const pass = override?.bpq_pass ? override.bpq_pass : db.getSecret("dig_bpq_pass");
+      return testBpqTelnetConnection(s.digital, pass);
+    },
+    getDefaultBbsSubject: (id: number) => {
+      const rg = db.getRadiogram(id);
+      if (!rg) throw new Error(`Radiogram #${id} not found`);
+      return buildNtsBbsSubject(rg);
+    },
+    pushRadiogramDigital: async (req: DigitalPushRequest) => {
+      const rg = db.getRadiogram(req.radiogram_id);
+      if (!rg) throw new Error(`Radiogram #${req.radiogram_id} not found`);
+      const s = db.getSettings();
+      const pass = db.getSecret("dig_bpq_pass");
+      const result = await pushRadiogramDigital(rg, req, s.digital, pass);
+      if (result.ok) {
+        db.updateRadiogram(rg.id, {
+          status: "RELAYED",
+          sent_to: req.to_address.trim().toUpperCase(),
+          sent_at: currentUtcCompact(),
+          sent_mode: req.mode.toUpperCase(),
+        });
+      }
+      return { ...result };
+    },
+    listArlTexts: () => ARL_TEXTS,
+    listRadiograms: (optsArg) => db.listRadiograms(optsArg?.queue || "all", optsArg?.search || "", optsArg?.bookId ?? null),
+    getQueueCounts: () => db.getQueueCounts(),
+    getRadiogram: (id: number) => db.getRadiogram(id),
+    createRadiogram: (input: RadiogramInput) => db.createRadiogram(input),
+    updateRadiogram: (id: number, patch: RadiogramInput) => db.updateRadiogram(id, patch),
+    deleteRadiogram: (id: number) => db.deleteRadiogram(id),
+    getHandlingLog: (id: number) => db.getHandlingLog(id),
+    formatRadiogramText: (id: number) => {
+      const rg = db.getRadiogram(id);
+      if (!rg) throw new Error(`Radiogram #${id} not found`);
+      return formatArrlRadiogramText(rg);
+    },
+    buildSvcDraft: (id: number, kind: SvcTemplateKind) => {
+      const rg = db.getRadiogram(id);
+      if (!rg) throw new Error(`Radiogram #${id} not found`);
+      const s = db.getSettings();
+      return buildServiceMessageDraft(rg, kind, s.operator_call, s.operator_qth);
+    },
+    listBooks: () => db.listBooks(),
+    createBook: (input: BookCreateInput) => db.createBook(input),
+    formatBookText: (bookId: number) => {
+      const book = db.listBooks().find((b) => b.id === bookId);
+      if (!book) throw new Error(`Book #${bookId} not found`);
+      return formatArrlBookText(book.title, db.getBookMembers(bookId));
+    },
+    getMonthlySarStats: (month: string) => db.getMonthlySarStats(month),
+    checkUpdate: () =>
+      checkForUpdate({
+        currentVersion: APP_VERSION,
+        repo: UPDATE_REPO,
+        appName: APP_NAME,
+        offlineOnly: opts?.offlineOnly,
+        fetchFn: fetchImpl,
+      }),
+    applyUpdate: async () => {
+      try {
+        const status = await checkForUpdate({
+          currentVersion: APP_VERSION,
+          repo: UPDATE_REPO,
+          appName: APP_NAME,
+          offlineOnly: opts?.offlineOnly,
+          fetchFn: fetchImpl,
+        });
+        if (!status.update_available) {
+          return { ok: false, message: status.message || `${APP_NAME} is already up to date.` };
+        }
+        const mode = detectInstallMode();
+        if (status.asset_url && status.checksum_url && (mode === "standalone" || mode !== "git")) {
+          return await applyStandaloneUpdate({
+            baseDir: db.baseDir,
+            currentVersion: APP_VERSION,
+            appName: APP_NAME,
+            assetName: status.asset_name,
+            assetUrl: status.asset_url,
+            checksumUrl: status.checksum_url,
+            fetchFn: fetchImpl,
+            createPreUpdateBackupFn: () => db.createPreUpdateBackup(),
+            onRestartRequested: opts?.onRestartRequested,
+          });
+        }
+        if (mode === "git") {
+          return await applyGitUpdate({
+            currentVersion: APP_VERSION,
+            appName: APP_NAME,
+            createPreUpdateBackupFn: () => db.createPreUpdateBackup(),
+          });
+        }
+        return {
+          ok: false,
+          message: "Download the latest installer from the GitHub Releases page.",
+        };
+      } catch (err) {
+        return { ok: false, message: safeUpdateErrorMessage(err) };
+      }
+    },
+  };
+}
 
 export function registerIpcHandlers(
   db: TrafficDatabase,
-  getMainWindow: () => BrowserWindow | null
-): void {
-  const lookupClient = new CallsignLookupClient();
+  getMainWindow: () => BrowserWindow | null,
+  onRestartRequested?: () => void
+): NtsServiceLayer {
+  const svc = createNtsServiceLayer(db, { onRestartRequested });
 
-  ipcMain.handle("settings:get", () => db.getSettings());
-  ipcMain.handle("settings:update", (_e, patch: SettingsUpdatePatch) => {
-    if (patch.qrz_user !== undefined || patch.qrz_pass !== undefined || patch.clear_qrz_pass) {
-      lookupClient.resetSession();
-    }
-    return db.updateSettings(patch);
-  });
+  ipcMain.handle("settings:get", () => svc.getSettings());
+  ipcMain.handle("settings:update", (_e, patch: SettingsUpdatePatch) => svc.updateSettings(patch));
   ipcMain.handle("settings:pickFolder", async (_e, title?: string) => {
     const win = getMainWindow();
     const opts: Electron.OpenDialogOptions = {
@@ -45,132 +278,89 @@ export function registerIpcHandlers(
   });
   ipcMain.handle("settings:openFolder", async () => {
     const { radiograms_dir } = db.getSettings();
+    fs.mkdirSync(radiograms_dir, { recursive: true });
     await shell.openPath(radiograms_dir);
     return radiograms_dir;
   });
+  ipcMain.handle("settings:openDataFolder", async () => {
+    fs.mkdirSync(db.baseDir, { recursive: true });
+    await shell.openPath(db.baseDir);
+    return db.baseDir;
+  });
+  ipcMain.handle("settings:importSharedFolder", () => svc.importSharedFolder());
   ipcMain.handle("settings:exportBackup", async () => {
     const win = getMainWindow();
     const dateStamp = new Date().toISOString().slice(0, 10);
     const opts: Electron.SaveDialogOptions = {
-      title: "Export NTS Traffic Backup",
-      defaultPath: `nts_traffic_backup_${dateStamp}.db`,
-      filters: [{ name: "SQLite Database Backup", extensions: ["db"] }],
+      title: "Export NTS Traffic Backup (.zip)",
+      defaultPath: `w5cdn_nts_traffic_backup_${dateStamp}.zip`,
+      filters: [
+        { name: "W5CDN Backup Archive (.zip)", extensions: ["zip"] },
+        { name: "SQLite Database Backup (.db)", extensions: ["db"] },
+      ],
     };
     const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
     if (res.canceled || !res.filePath) return { ok: false, message: "Backup cancelled." };
-    fs.writeFileSync(res.filePath, Buffer.from(db.exportBackupBytes()));
+    if (res.filePath.toLowerCase().endsWith(".db")) {
+      fs.writeFileSync(res.filePath, Buffer.from(db.exportBackupBytes()));
+    } else {
+      const zipBuf = await svc.exportBackupZipBytes();
+      fs.writeFileSync(res.filePath, zipBuf);
+    }
     return { ok: true, message: `Backup saved to ${res.filePath}` };
   });
   ipcMain.handle("settings:restoreBackup", async () => {
     const win = getMainWindow();
     const opts: Electron.OpenDialogOptions = {
-      title: "Restore NTS Traffic Backup (.db)",
+      title: "Restore NTS Traffic Backup (.zip or .db)",
       properties: ["openFile"],
-      filters: [{ name: "SQLite Database Backup", extensions: ["db"] }],
+      filters: [{ name: "W5CDN Backup Archive or SQLite DB", extensions: ["zip", "db"] }],
     };
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (res.canceled || !res.filePaths.length) return { ok: false, message: "Restore cancelled." };
-    await db.restoreBackupFromFile(res.filePaths[0]);
-    lookupClient.resetSession();
-    return { ok: true, message: `Restored database from ${res.filePaths[0]}` };
-  });
-
-  ipcMain.handle("lookup:callsign", async (_e, callsign: string) => {
-    const s = db.getSettings();
-    return lookupClient.lookup(callsign, s.qrz_user, db.getSecret("qrz_pass"));
-  });
-  ipcMain.handle("lookup:testQrz", async (_e, creds?: { user?: string; pass?: string }) => {
-    const s = db.getSettings();
-    const user = creds?.user !== undefined ? creds.user : s.qrz_user;
-    const pass = creds?.pass ? creds.pass : db.getSecret("qrz_pass");
-    return lookupClient.testQrzLogin(user, pass);
-  });
-
-  ipcMain.handle("digital:test", async (_e, override?: { bpq_pass?: string }) => {
-    const s = db.getSettings();
-    if (s.digital.method === "outbox") {
-      const target = s.digital.outbox_dir || "outbox";
-      fs.mkdirSync(target, { recursive: true });
-      return { ok: true, message: `Outbox folder ready: ${target}`, transcript: "" };
+    try {
+      const bytes = fs.readFileSync(res.filePaths[0]);
+      return await svc.restoreBackupFromBuffer(bytes);
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) };
     }
-    if (s.digital.method === "pat") {
-      if (!s.digital.pat_url) {
-        return { ok: false, message: "Enter your Pat Web UI URL first.", transcript: "" };
-      }
-      try {
-        const resp = await fetch(s.digital.pat_url);
-        return {
-          ok: resp.ok,
-          message: resp.ok ? `Pat Web UI reachable (${resp.status}).` : `Pat Web UI returned HTTP ${resp.status}.`,
-          transcript: "",
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          message: `Could not reach Pat Web UI: ${err instanceof Error ? err.message : String(err)}`,
-          transcript: "",
-        };
-      }
-    }
-    const pass = override?.bpq_pass ? override.bpq_pass : db.getSecret("dig_bpq_pass");
-    return testBpqTelnetConnection(s.digital, pass);
   });
 
-  ipcMain.handle("digital:defaultSubject", (_e, id: number) => {
-    const rg = db.getRadiogram(id);
-    if (!rg) throw new Error(`Radiogram #${id} not found`);
-    return buildNtsBbsSubject(rg);
-  });
+  ipcMain.handle("update:check", () => svc.checkUpdate());
+  ipcMain.handle("update:apply", () => svc.applyUpdate());
 
-  ipcMain.handle("digital:push", async (_e, req: DigitalPushRequest) => {
-    const rg = db.getRadiogram(req.radiogram_id);
-    if (!rg) throw new Error(`Radiogram #${req.radiogram_id} not found`);
-    const s = db.getSettings();
-    const pass = db.getSecret("dig_bpq_pass");
-    const result = await pushRadiogramDigital(rg, req, s.digital, pass);
-    if (result.ok) {
-      db.updateRadiogram(rg.id, {
-        status: "RELAYED",
-        sent_to: req.to_address.trim().toUpperCase(),
-        sent_at: currentUtcCompact(),
-        sent_mode: req.mode.toUpperCase(),
-      });
-    }
-    return result;
-  });
+  ipcMain.handle("lookup:callsign", (_e, callsign: string, refresh?: boolean) =>
+    svc.lookupCallsign(callsign, refresh)
+  );
+  ipcMain.handle("lookup:testQrz", (_e, creds?: { user?: string; pass?: string }) =>
+    svc.testQrzLogin(creds)
+  );
 
-  ipcMain.handle("arl:list", () => ARL_TEXTS);
+  ipcMain.handle("digital:test", (_e, override?: { bpq_pass?: string }) =>
+    svc.testDigitalConnection(override)
+  );
+  ipcMain.handle("digital:defaultSubject", (_e, id: number) => svc.getDefaultBbsSubject(id));
+  ipcMain.handle("digital:push", (_e, req: DigitalPushRequest) => svc.pushRadiogramDigital(req));
 
-  ipcMain.handle("rg:list", (_e, opts?: { queue?: QueueView; search?: string; bookId?: number | null }) => {
-    return db.listRadiograms(opts?.queue || "all", opts?.search || "", opts?.bookId ?? null);
-  });
-  ipcMain.handle("rg:counts", () => db.getQueueCounts());
-  ipcMain.handle("rg:get", (_e, id: number) => db.getRadiogram(id));
-  ipcMain.handle("rg:create", (_e, input: RadiogramInput) => db.createRadiogram(input));
-  ipcMain.handle("rg:update", (_e, id: number, patch: RadiogramInput) => db.updateRadiogram(id, patch));
-  ipcMain.handle("rg:delete", (_e, id: number) => db.deleteRadiogram(id));
-  ipcMain.handle("rg:logs", (_e, id: number) => db.getHandlingLog(id));
-  ipcMain.handle("rg:formatText", (_e, id: number) => {
-    const rg = db.getRadiogram(id);
-    if (!rg) throw new Error(`Radiogram #${id} not found`);
-    return formatArrlRadiogramText(rg);
-  });
-  ipcMain.handle("rg:buildSvcDraft", (_e, id: number, kind: SvcTemplateKind) => {
-    const rg = db.getRadiogram(id);
-    if (!rg) throw new Error(`Radiogram #${id} not found`);
-    const s = db.getSettings();
-    return buildServiceMessageDraft(rg, kind, s.operator_call, s.operator_qth);
-  });
+  ipcMain.handle("arl:list", () => svc.listArlTexts());
 
-  ipcMain.handle("book:list", () => db.listBooks());
-  ipcMain.handle("book:create", (_e, input: BookCreateInput) => db.createBook(input));
-  ipcMain.handle("book:formatText", (_e, bookId: number) => {
-    const book = db.listBooks().find((b) => b.id === bookId);
-    if (!book) throw new Error(`Book #${bookId} not found`);
-    return formatArrlBookText(book.title, db.getBookMembers(bookId));
-  });
+  ipcMain.handle("rg:list", (_e, opts?: { queue?: QueueView; search?: string; bookId?: number | null }) =>
+    svc.listRadiograms(opts)
+  );
+  ipcMain.handle("rg:counts", () => svc.getQueueCounts());
+  ipcMain.handle("rg:get", (_e, id: number) => svc.getRadiogram(id));
+  ipcMain.handle("rg:create", (_e, input: RadiogramInput) => svc.createRadiogram(input));
+  ipcMain.handle("rg:update", (_e, id: number, patch: RadiogramInput) => svc.updateRadiogram(id, patch));
+  ipcMain.handle("rg:delete", (_e, id: number) => svc.deleteRadiogram(id));
+  ipcMain.handle("rg:logs", (_e, id: number) => svc.getHandlingLog(id));
+  ipcMain.handle("rg:formatText", (_e, id: number) => svc.formatRadiogramText(id));
+  ipcMain.handle("rg:buildSvcDraft", (_e, id: number, kind: SvcTemplateKind) => svc.buildSvcDraft(id, kind));
 
-  ipcMain.handle("stats:sar", (_e, month: string) => db.getMonthlySarStats(month));
+  ipcMain.handle("book:list", () => svc.listBooks());
+  ipcMain.handle("book:create", (_e, input: BookCreateInput) => svc.createBook(input));
+  ipcMain.handle("book:formatText", (_e, bookId: number) => svc.formatBookText(bookId));
+
+  ipcMain.handle("stats:sar", (_e, month: string) => svc.getMonthlySarStats(month));
 
   ipcMain.handle("print:radiograms", async (_e, ids: number[], layout: "1up" | "2up" = "1up") => {
     const items = ids
@@ -196,4 +386,6 @@ export function registerIpcHandlers(
       });
     });
   });
+
+  return svc;
 }

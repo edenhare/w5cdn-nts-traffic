@@ -13,10 +13,16 @@ const ntsApi = {
   updateSettings: (patch: SettingsUpdatePatch) => ipcRenderer.invoke("settings:update", patch),
   pickFolder: (title?: string) => ipcRenderer.invoke("settings:pickFolder", title),
   openRadiogramsFolder: () => ipcRenderer.invoke("settings:openFolder"),
+  openDataFolder: () => ipcRenderer.invoke("settings:openDataFolder"),
+  importSharedFolder: () => ipcRenderer.invoke("settings:importSharedFolder"),
   exportBackup: () => ipcRenderer.invoke("settings:exportBackup"),
   restoreBackup: () => ipcRenderer.invoke("settings:restoreBackup"),
 
-  lookupCallsign: (callsign: string) => ipcRenderer.invoke("lookup:callsign", callsign),
+  checkUpdate: () => ipcRenderer.invoke("update:check"),
+  applyUpdate: () => ipcRenderer.invoke("update:apply"),
+
+  lookupCallsign: (callsign: string, refresh?: boolean) =>
+    ipcRenderer.invoke("lookup:callsign", callsign, refresh),
   testQrzLogin: (creds?: { user?: string; pass?: string }) => ipcRenderer.invoke("lookup:testQrz", creds),
 
   testDigitalConnection: (override?: { bpq_pass?: string }) => ipcRenderer.invoke("digital:test", override),

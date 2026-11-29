@@ -32,8 +32,17 @@ export function readVersions(rootDir = process.cwd()) {
   const htmlPath = path.join(rootDir, "src", "renderer", "index.html");
   if (fs.existsSync(htmlPath)) {
     const html = fs.readFileSync(htmlPath, "utf-8");
-    const m = html.match(/id="appVersionPill">v(\d+\.\d+\.\d+)</);
+    const m = html.match(/id="appVersionPill"[^>]*>v(\d+\.\d+\.\d+)</);
     if (m) found["src/renderer/index.html"] = m[1];
+    const m2 = html.match(/id="updateVersionPill"[^>]*>v(\d+\.\d+\.\d+)</);
+    if (m2) found["src/renderer/index.html#updateVersionPill"] = m2[1];
+  }
+
+  const dbTsPath = path.join(rootDir, "src", "main", "db.ts");
+  if (fs.existsSync(dbTsPath)) {
+    const dbTs = fs.readFileSync(dbTsPath, "utf-8");
+    const m = dbTs.match(/export const APP_VERSION\s*=\s*"(\d+\.\d+\.\d+)"/);
+    if (m) found["src/main/db.ts"] = m[1];
   }
   return found;
 }
@@ -76,13 +85,25 @@ export function applyVersion(newVersion, rootDir = process.cwd()) {
   const htmlPath = path.join(rootDir, "src", "renderer", "index.html");
   if (fs.existsSync(htmlPath)) {
     const htmlRaw = fs.readFileSync(htmlPath, "utf-8");
-    const htmlNext = htmlRaw.replace(
-      /(id="appVersionPill">)v\d+\.\d+\.\d+(<)/,
-      `$1v${normalized}$2`
-    );
+    const htmlNext = htmlRaw
+      .replace(/(id="appVersionPill"[^>]*>)v\d+\.\d+\.\d+(<)/, `$1v${normalized}$2`)
+      .replace(/(id="updateVersionPill"[^>]*>)v\d+\.\d+\.\d+(<)/, `$1v${normalized}$2`);
     if (htmlNext !== htmlRaw) {
       fs.writeFileSync(htmlPath, htmlNext, "utf-8");
       changed.push("src/renderer/index.html");
+    }
+  }
+
+  const dbTsPath = path.join(rootDir, "src", "main", "db.ts");
+  if (fs.existsSync(dbTsPath)) {
+    const dbRaw = fs.readFileSync(dbTsPath, "utf-8");
+    const dbNext = dbRaw.replace(
+      /(export const APP_VERSION\s*=\s*")\d+\.\d+\.\d+(")/,
+      `$1${normalized}$2`
+    );
+    if (dbNext !== dbRaw) {
+      fs.writeFileSync(dbTsPath, dbNext, "utf-8");
+      changed.push("src/main/db.ts");
     }
   }
   return changed;

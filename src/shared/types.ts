@@ -1,19 +1,39 @@
-export type RadiogramPrecedence =
-  | "R"
-  | "W"
-  | "P"
-  | "EMERGENCY"
-  | "TEST R"
-  | "TEST P";
+export type {
+  BpqNtsType,
+  CallsignLookupResult,
+  DigitalMethod,
+  DigitalPushRequest,
+  DigitalPushResult,
+  DigitalRoutingSettings,
+  DigitalTestResult,
+  DockPosition,
+  InstallMode,
+  MonoFontId,
+  NtsPrintLayout,
+  PanelLayoutEntry,
+  RadiogramDirection,
+  RadiogramPrecedence,
+  RadiogramStatus,
+  SuitePreferenceGroupMeta,
+  SuiteSharedPreferences,
+  SvcTemplateKind,
+  ThemeId,
+  UiFontId,
+  UpdateCheckResult,
+} from "w5cdn-suite-core";
 
-export type RadiogramStatus =
-  | "LISTED"
-  | "ASSIGNED"
-  | "RELAYED"
-  | "DELIVERED"
-  | "CANCELLED";
-
-export type RadiogramDirection = "ORIGINATED" | "INBOUND" | "RELAY";
+import type {
+  DigitalRoutingSettings,
+  MonoFontId,
+  NtsPrintLayout,
+  PanelLayoutEntry,
+  RadiogramDirection,
+  RadiogramPrecedence,
+  RadiogramStatus,
+  SuitePreferenceGroupMeta,
+  ThemeId,
+  UiFontId,
+} from "w5cdn-suite-core";
 
 export type QueueView =
   | "needs_action"
@@ -21,22 +41,6 @@ export type QueueView =
   | "followup"
   | "archive"
   | "all";
-
-export type ThemeId =
-  | "shack-dark"
-  | "night-red"
-  | "amber-crt"
-  | "forest-eoc"
-  | "daylight"
-  | "paper-warm"
-  | "eoc-light"
-  | "sky-breeze"
-  | "high-contrast";
-
-export type UiFontId = "system" | "humanist" | "geometric" | "serif" | "mono";
-export type MonoFontId = "cascadia" | "consolas" | "courier";
-export type DigitalMethod = "bpq_telnet" | "pat" | "outbox";
-export type BpqNtsType = "SP" | "ST";
 
 export interface Radiogram {
   id: number;
@@ -165,49 +169,67 @@ export interface HandlingLogEntry {
   notes: string;
 }
 
-export interface DigitalRoutingSettings {
-  packet_enabled: boolean;
-  winlink_enabled: boolean;
-  method: DigitalMethod;
-  default_to: string;
-  bpq_host: string;
-  bpq_port: number;
-  bpq_bbs_cmd: string;
-  bpq_user: string;
-  bpq_pass_set: boolean;
-  bpq_nts_type: BpqNtsType;
-  bpq_wl_prefix: string;
-  bpq_webmail_url: string;
-  pat_url: string;
-  outbox_dir: string;
+export interface OperatorCacheEntry {
+  callsign: string;
+  name: string;
+  address: string;
+  city_state_zip: string;
+  qth: string;
+  grid: string;
+  email: string;
+  source: string;
+  cached_at: string;
 }
 
 export interface AppSettings {
+  app_version: string;
+  install_mode: string;
+  data_dir: string;
   operator_call: string;
+  operator_name: string;
   operator_qth: string;
+  home_grid: string;
+  home_county: string;
+  home_state: string;
+  lookup_cache_ttl_days: number;
   radiograms_dir: string;
   theme: ThemeId;
   ui_font: UiFontId;
   mono_font: MonoFontId;
   font_size: number;
   callsign_size: number;
+  panel_layout: Record<string, PanelLayoutEntry>;
   default_precedence: RadiogramPrecedence;
+  default_hx: string;
+  default_print_layout: NtsPrintLayout;
+  auto_sync_interval_sec: number;
   next_msg_number: number;
   qrz_user: string;
   qrz_pass_set: boolean;
+  qrz_configured: boolean;
   digital: DigitalRoutingSettings;
+  preference_groups?: readonly SuitePreferenceGroupMeta[];
 }
 
 export interface SettingsUpdatePatch {
   operator_call?: string;
+  operator_name?: string;
   operator_qth?: string;
+  home_grid?: string;
+  home_county?: string;
+  home_state?: string;
+  lookup_cache_ttl_days?: number;
   radiograms_dir?: string;
   theme?: ThemeId;
   ui_font?: UiFontId;
   mono_font?: MonoFontId;
   font_size?: number;
   callsign_size?: number;
+  panel_layout?: Record<string, PanelLayoutEntry>;
   default_precedence?: RadiogramPrecedence;
+  default_hx?: string;
+  default_print_layout?: NtsPrintLayout;
+  auto_sync_interval_sec?: number;
   next_msg_number?: number;
   qrz_user?: string;
   qrz_pass?: string;
@@ -216,40 +238,6 @@ export interface SettingsUpdatePatch {
     bpq_pass?: string;
     clear_bpq_pass?: boolean;
   };
-}
-
-export interface CallsignLookupResult {
-  found: boolean;
-  source: "qrz" | "callook" | "none";
-  callsign: string;
-  name: string;
-  address: string;
-  city_state_zip: string;
-  qth: string;
-  grid: string;
-  email: string;
-  message?: string;
-}
-
-export interface DigitalTestResult {
-  ok: boolean;
-  message: string;
-  transcript: string;
-}
-
-export interface DigitalPushRequest {
-  radiogram_id: number;
-  mode: "packet" | "winlink";
-  to_address: string;
-  bbs_type?: BpqNtsType;
-  subject?: string;
-}
-
-export interface DigitalPushResult {
-  ok: boolean;
-  message: string;
-  transcript?: string;
-  file_path?: string;
 }
 
 export interface QueueCounts {
@@ -269,9 +257,3 @@ export interface MonthlySarStats {
   total: number;
   bpl_eligible: boolean;
 }
-
-export type SvcTemplateKind =
-  | "delivered"
-  | "relayed"
-  | "undeliverable"
-  | "cancelled_hxb";

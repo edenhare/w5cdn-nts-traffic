@@ -3,7 +3,9 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { TrafficDatabase } from "../src/main/db";
 import { buildNtsBbsSubject, pushRadiogramDigital, testBpqTelnetConnection } from "../src/main/digital";
+import { createNtsServiceLayer } from "../src/main/ipc";
 import { CallsignLookupClient } from "../src/main/lookup";
 import type { DigitalRoutingSettings, Radiogram } from "../src/shared/types";
 
@@ -235,5 +237,117 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
     const txt = fs.readFileSync(res.file_path!, "utf-8");
     expect(txt).toContain("TO: K5ABC@W5CDN");
     expect(txt).toContain("SHELTER OPEN X ALL CLEAR");
+  });
+
+  it("handles NtsServiceLayer operations including cached lookup, updates, and backups", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nts-svc-"));
+    cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const db = await TrafficDatabase.open(
+      path.join(tmp, "nts.db"),
+      path.join(tmp, "radiograms"),
+      path.join(tmp, "outbox")
+    );
+    cleanups.push(() => db.close());
+
+    let callookHits = 0;
+    const mockFetch = (async (input: string | URL | Request) => {
+      const u = String(input);
+      if (u.includes("callook.info/K5CACHE/json")) {
+        callookHits += 1;
+        return new Response(
+          JSON.stringify({
+            status: "VALID",
+            name: "CACHED OP",
+            current: { callsign: "K5CACHE" },
+            address: { line1: "10 ST", line2: "TYLER, TX 75701" },
+            location: { gridsquare: "EM22" },
+          }),
+          { status: 200 }
+        );
+      }
+      if (u.endsWith("/releases/latest")) {
+        return new Response(
+          JSON.stringify({
+            tag_name: "v0.1.0",
+            name: "v0.1.0",
+            html_url: "https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v0.1.0",
+            assets: [],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response("{}", { status: 200 });
+    }) as typeof fetch;
+
+    const svc = createNtsServiceLayer(db, { fetchImpl: mockFetch });
+    const firstLookup = await svc.lookupCallsign("K5CACHE");
+    expect(firstLookup.found).toBe(true);
+    expect(callookHits).toBe(1);
+
+    // Second lookup comes from 30-day SQLite operator cache without hitting network
+    const secondLookup = await svc.lookupCallsign("K5CACHE");
+    expect(secondLookup.found).toBe(true);
+    expect(secondLookup.source).toBe("cache");
+    expect(callookHits).toBe(1);
+
+    const created = svc.createRadiogram({
+      msg_number: "301",
+      to_name: "CACHED OP",
+      to_callsign: "K5CACHE",
+      to_city_state_zip: "TYLER, TX 75701",
+      message_text: "ARL FIFTY GREETINGS",
+    });
+    expect(svc.getDefaultBbsSubject(created.id)).toContain("NR 301");
+    expect(svc.formatRadiogramText(created.id)).toContain("ARL FIFTY GREETINGS");
+    expect(svc.buildSvcDraft(created.id, "delivered").message_text).toContain("ARL FORTY SEVEN");
+
+    svc.updateSettings({
+      digital: { method: "outbox", outbox_dir: path.join(tmp, "outbox") },
+    });
+    const digTest = await svc.testDigitalConnection();
+    expect(digTest.ok).toBe(true);
+    const pushRes = await svc.pushRadiogramDigital({
+      radiogram_id: created.id,
+      mode: "packet",
+      to_address: "TXNTS",
+    });
+    expect(pushRes.ok).toBe(true);
+    expect(svc.getRadiogram(created.id)?.status).toBe("RELAYED");
+
+    const upd = await svc.checkUpdate();
+    expect(upd.online).toBe(true);
+    expect(upd.update_available).toBe(false);
+    const applyRes = await svc.applyUpdate();
+    expect(applyRes.ok).toBe(false);
+
+    // Exercise remaining service methods: listArlTexts, listRadiograms, getQueueCounts, updateRadiogram, getHandlingLog, createBook, listBooks, formatBookText, getMonthlySarStats, importSharedFolder, exportBackupZipBytes, restoreBackupFromBuffer, testQrzLogin, pat digital test, deleteRadiogram
+    expect(svc.listArlTexts().length).toBeGreaterThan(30);
+    expect(svc.getQueueCounts().all).toBe(1);
+    expect(svc.listRadiograms({ queue: "all", search: "CACHED" })).toHaveLength(1);
+    svc.updateRadiogram(created.id, { status: "DELIVERED", delivered_at: "1900Z" });
+    expect(svc.getHandlingLog(created.id).length).toBeGreaterThan(0);
+
+    const bookRes = svc.createBook({
+      title: "TEST BOOK",
+      message_text: "BOOK TEST BODY",
+      addressees: [{ to_name: "OP 1", to_city_state_zip: "TYLER TX" }],
+    });
+    expect(svc.listBooks()).toHaveLength(1);
+    expect(svc.formatBookText(bookRes.book.id)).toContain("BOOK OF 1");
+    expect(svc.getMonthlySarStats(created.created_at.slice(0, 7)).total).toBeGreaterThan(0);
+    expect(svc.importSharedFolder().imported).toBe(0);
+
+    const zipBuf = await svc.exportBackupZipBytes();
+    const restoreRes = await svc.restoreBackupFromBuffer(zipBuf);
+    expect(restoreRes.ok).toBe(true);
+
+    const qrzLogin = await svc.testQrzLogin({ user: "", pass: "" });
+    expect(qrzLogin.ok).toBe(false);
+
+    svc.updateSettings({ digital: { method: "pat", pat_url: "http://127.0.0.1:8080" } });
+    const patTest = await svc.testDigitalConnection();
+    expect(patTest.ok).toBe(true);
+
+    expect(svc.deleteRadiogram(created.id)).toBe(true);
   });
 });

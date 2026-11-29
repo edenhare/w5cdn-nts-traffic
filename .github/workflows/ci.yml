@@ -88,9 +88,35 @@ jobs:
           node --check src/renderer/app.js
           npm audit --omit=dev --audit-level=high
 
+  ui-e2e:
+    name: Playwright UI E2E (Chromium)
+    if: inputs.skip_checks != true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag || '' }}
+
+      - name: Set up Node.js 22 LTS
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies & Playwright Chromium
+        run: |
+          npm ci
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run full browser Playwright UI E2E suite
+        run: npm run test:e2e
+
   all-checks-passed:
     name: Required PR Merge Gate
-    needs: [test, security]
+    needs: [test, security, ui-e2e]
     if: always() && inputs.skip_checks != true
     runs-on: ubuntu-latest
 
@@ -102,12 +128,14 @@ jobs:
         env:
           TEST_RESULT: ${{ needs.test.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
+          UI_E2E_RESULT: ${{ needs.ui-e2e.result }}
         with:
           script: |
             const icon = (s) => (s === 'success' ? '✅ Passed' : s === 'failure' ? '❌ Failed' : `⏭️ ${s || 'Skipped'}`);
             const testRes = process.env.TEST_RESULT;
             const secRes = process.env.SECURITY_RESULT;
-            const allPassed = testRes === 'success' && secRes === 'success';
+            const uiRes = process.env.UI_E2E_RESULT;
+            const allPassed = testRes === 'success' && secRes === 'success' && uiRes === 'success';
             const { owner, repo } = context.repo;
             const prNumber = context.payload.pull_request.number;
             const shortSha = (context.payload.pull_request.head?.sha || context.sha).slice(0, 7);
@@ -122,6 +150,7 @@ jobs:
               '| Check | Status | Details |',
               '| :--- | :--- | :--- |',
               `| **TypeScript, Vitest & Coverage** | ${icon(testRes)} | Ubuntu & Windows × Node 22 + Windows Electron smoke |`,
+              `| **Playwright UI E2E** | ${icon(uiRes)} | Chromium headless E2E across composer, book messages, dockable panels, updates & 9 themes |`,
               `| **Security & CVE Audit** | ${icon(secRes)} | Production npm audit (High/Critical) & JS syntax verification |`,
               '| **CodeQL** | 🔍 Separate workflow | JavaScript/TypeScript SAST (see Checks tab) |',
               '',
@@ -151,7 +180,11 @@ jobs:
             echo "Security & dependency audit failed (${{ needs.security.result }})."
             exit 1
           fi
-          echo "All Electron/TypeScript tests, coverage, and security gates passed."
+          if [ "${{ needs.ui-e2e.result }}" != "success" ]; then
+            echo "Playwright UI E2E suite failed (${{ needs.ui-e2e.result }})."
+            exit 1
+          fi
+          echo "All Electron/TypeScript tests, Playwright UI E2E, coverage, and security gates passed."
 
   build-standalone:
     name: Build Electron Installer (${{ matrix.os }})

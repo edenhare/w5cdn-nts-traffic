@@ -1,5 +1,52 @@
 /* global window */
-const api = window.ntsApi;
+function createHttpRpcBridge() {
+  const rpc = async (action, ...args) => {
+    const resp = await fetch("/api/rpc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, args }),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `RPC ${action} failed`);
+    }
+    return data.result;
+  };
+  return {
+    getSettings: () => rpc("getSettings"),
+    updateSettings: (patch) => rpc("updateSettings", patch),
+    pickFolder: (title) => rpc("pickFolder", title),
+    openRadiogramsFolder: () => rpc("openRadiogramsFolder"),
+    openDataFolder: () => rpc("openDataFolder"),
+    importSharedFolder: () => rpc("importSharedFolder"),
+    exportBackup: () => rpc("exportBackup"),
+    restoreBackup: () => rpc("restoreBackup"),
+    checkUpdate: () => rpc("checkUpdate"),
+    applyUpdate: () => rpc("applyUpdate"),
+    lookupCallsign: (call, refresh) => rpc("lookupCallsign", call, refresh),
+    testQrzLogin: (creds) => rpc("testQrzLogin", creds),
+    testDigitalConnection: (override) => rpc("testDigitalConnection", override),
+    getDefaultBbsSubject: (id) => rpc("getDefaultBbsSubject", id),
+    pushRadiogramDigital: (req) => rpc("pushRadiogramDigital", req),
+    listArlTexts: () => rpc("listArlTexts"),
+    listRadiograms: (opts) => rpc("listRadiograms", opts),
+    getQueueCounts: () => rpc("getQueueCounts"),
+    getRadiogram: (id) => rpc("getRadiogram", id),
+    createRadiogram: (input) => rpc("createRadiogram", input),
+    updateRadiogram: (id, patch) => rpc("updateRadiogram", id, patch),
+    deleteRadiogram: (id) => rpc("deleteRadiogram", id),
+    getHandlingLog: (id) => rpc("getHandlingLog", id),
+    formatRadiogramText: (id) => rpc("formatRadiogramText", id),
+    buildSvcDraft: (id, kind) => rpc("buildSvcDraft", id, kind),
+    listBooks: () => rpc("listBooks"),
+    createBook: (input) => rpc("createBook", input),
+    formatBookText: (bookId) => rpc("formatBookText", bookId),
+    getMonthlySarStats: (month) => rpc("getMonthlySarStats", month),
+    printRadiograms: (ids, layout) => rpc("printRadiograms", ids, layout),
+  };
+}
+
+const api = window.ntsApi || createHttpRpcBridge();
 const $ = (id) => document.getElementById(id);
 
 const UI_FONT_STACKS = {
@@ -16,16 +63,34 @@ const MONO_FONT_STACKS = {
   courier: '"Courier New", monospace',
 };
 
+const DEFAULT_PANEL_LAYOUT = {
+  queues: { visible: true, position: "left" },
+  detail: { visible: true, position: "right" },
+  vfo: { visible: true },
+  footer: { visible: true },
+};
+
+const QUEUE_LABELS = {
+  needs_action: "NEEDS ACTION",
+  ready_relay: "READY FOR RELAY",
+  followup: "FOLLOW-UP (HX)",
+  archive: "ARCHIVE (DONE)",
+  all: "ALL MESSAGES",
+};
+
 const state = {
   settings: null,
   draftTheme: "shack-dark",
+  panelLayout: JSON.parse(JSON.stringify(DEFAULT_PANEL_LAYOUT)),
   queue: "needs_action",
   bookFilter: null,
   search: "",
   radiograms: [],
   books: [],
+  counts: { needs_action: 0, ready_relay: 0, followup: 0, archive: 0, all: 0 },
   selectedId: null,
   checkedIds: new Set(),
+  updateStatus: null,
 };
 
 const ARL_NUM_WORDS = new Set([
@@ -83,6 +148,103 @@ function showToast(msg) {
 function updateClock() {
   const d = new Date();
   $("utcClock").textContent = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}:${String(d.getUTCSeconds()).padStart(2, "0")}Z`;
+  $("clockDate").textContent = nowUtcDateShort();
+  $("clockLocal").textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+}
+
+function applyPanelLayout(layoutInput) {
+  const layout = {
+    queues: { ...DEFAULT_PANEL_LAYOUT.queues, ...(layoutInput?.queues || {}) },
+    detail: { ...DEFAULT_PANEL_LAYOUT.detail, ...(layoutInput?.detail || {}) },
+    vfo: { ...DEFAULT_PANEL_LAYOUT.vfo, ...(layoutInput?.vfo || {}) },
+    footer: { ...DEFAULT_PANEL_LAYOUT.footer, ...(layoutInput?.footer || {}) },
+  };
+  state.panelLayout = layout;
+
+  const zones = {
+    left: $("dockLeft"),
+    right: $("dockRight"),
+    top: $("dockTop"),
+    bottom: $("dockBottom"),
+  };
+
+  const panelMap = {
+    queues: $("panelQueues"),
+    detail: $("detailPane"),
+  };
+
+  for (const [id, panelEl] of Object.entries(panelMap)) {
+    const cfg = layout[id];
+    const targetZone = zones[cfg.position] || zones.left;
+    if (panelEl.parentElement !== targetZone) {
+      targetZone.appendChild(panelEl);
+    }
+    panelEl.classList.toggle("hidden", !cfg.visible);
+  }
+
+  for (const [, zoneEl] of Object.entries(zones)) {
+    const hasVisibleChild = [...zoneEl.children].some((ch) => !ch.classList.contains("hidden"));
+    zoneEl.classList.toggle("hidden", !hasVisibleChild);
+  }
+
+  $("vfoCluster").classList.toggle("hidden", !layout.vfo.visible);
+  $("shortcutFooter").classList.toggle("hidden", !layout.footer.visible);
+
+  $("btnRailToggleQueues").classList.toggle("active", Boolean(layout.queues.visible));
+  $("btnRailToggleDetail").classList.toggle("active", Boolean(layout.detail.visible));
+
+  document.querySelectorAll("[data-panel-vis]").forEach((chk) => {
+    const key = chk.dataset.panelVis;
+    if (layout[key]) chk.checked = Boolean(layout[key].visible);
+  });
+
+  document.querySelectorAll("[data-set-panel-pos]").forEach((btn) => {
+    const [pId, pos] = btn.dataset.setPanelPos.split(":");
+    btn.classList.toggle("active", layout[pId]?.position === pos);
+  });
+
+  document.querySelectorAll("[data-panel-dock]").forEach((btn) => {
+    const [pId, pos] = btn.dataset.panelDock.split(":");
+    btn.classList.toggle("active", layout[pId]?.position === pos);
+  });
+}
+
+async function persistPanelLayout() {
+  state.settings = await api.updateSettings({ panel_layout: state.panelLayout });
+}
+
+function updateTopbarTelemetry() {
+  const s = state.settings;
+  if (!s) return;
+  $("opCallBadge").textContent = s.operator_call || "W5CDN";
+  $("appVersionPill").textContent = `v${s.app_version || "0.1.0"}`;
+  $("updateVersionPill").textContent = `v${s.app_version || "0.1.0"}`;
+  $("updateModePill").textContent = (s.install_mode || "source").toUpperCase();
+  $("lookupSourcePill").textContent = s.qrz_configured ? "QRZ XML" : "CALLOOK";
+  $("dataDirPath").textContent = s.data_dir || s.radiograms_dir || "--";
+  $("footerSyncInfo").textContent = `Shared Folder: ${s.radiograms_dir || "W5CDN/shared/radiograms"}`;
+
+  $("vfoQueueName").textContent = state.bookFilter
+    ? `BOOK #${state.bookFilter}`
+    : QUEUE_LABELS[state.queue] || "TRAFFIC QUEUE";
+  $("vfoActiveCount").textContent = `${state.counts.needs_action} PENDING`;
+  $("vfoTotalCount").textContent = `${state.counts.all} TOTAL`;
+  $("vfoNextNr").textContent = `NEXT NR ${s.next_msg_number || 1}`;
+
+  const beacon = $("vfoBeacon");
+  if (state.counts.followup > 0) {
+    beacon.textContent = `● ${state.counts.followup} FOLLOW-UP DUE`;
+    beacon.classList.add("warn");
+  } else if (state.counts.needs_action > 0) {
+    beacon.textContent = `● ${state.counts.needs_action} IN QUEUE`;
+    beacon.classList.remove("warn");
+  } else {
+    beacon.textContent = "● ALL CLEAR";
+    beacon.classList.remove("warn");
+  }
+
+  $("railPendingBadge").textContent = String(state.counts.needs_action);
+  $("railBookBadge").textContent = String(state.books.length);
 }
 
 function alertBadgesFor(rg) {
@@ -105,11 +267,14 @@ function syncDigitalButtonsVisibility() {
 }
 
 async function refreshAll() {
-  const [counts, rgs, books] = await Promise.all([
+  const [counts, rgs, books, settings] = await Promise.all([
     api.getQueueCounts(),
     api.listRadiograms({ queue: state.queue, search: state.search, bookId: state.bookFilter }),
     api.listBooks(),
+    api.getSettings(),
   ]);
+  state.settings = settings;
+  state.counts = counts;
   $("cntNeedsAction").textContent = String(counts.needs_action);
   $("cntReadyRelay").textContent = String(counts.ready_relay);
   $("cntFollowup").textContent = String(counts.followup);
@@ -118,6 +283,7 @@ async function refreshAll() {
 
   state.radiograms = rgs;
   state.books = books;
+  updateTopbarTelemetry();
   syncDigitalButtonsVisibility();
   renderBooks();
   renderTable();
@@ -223,7 +389,7 @@ function openRgModal(rg = null) {
   $("rgModalTitle").textContent = isEdit ? `Edit ARRL Radiogram NR ${rg.msg_number}` : "New ARRL Radiogram";
   $("rgNumber").value = rg?.msg_number || "";
   $("rgPrecedence").value = rg?.precedence || s.default_precedence || "R";
-  $("rgHx").value = rg?.hx || "";
+  $("rgHx").value = rg?.hx ?? (rg ? "" : s.default_hx || "");
   $("rgDirection").value = rg?.direction || "INBOUND";
   $("rgOrigin").value = rg?.station_of_origin || s.operator_call || "W5CDN";
   $("rgPlace").value = rg?.place_of_origin ?? (rg ? "" : s.operator_qth || "");
@@ -334,6 +500,7 @@ function setPrefTab(tabName) {
   $("prefTabAppearance").classList.toggle("hidden", tabName !== "appearance");
   $("prefTabOperator").classList.toggle("hidden", tabName !== "operator");
   $("prefTabDigital").classList.toggle("hidden", tabName !== "digital");
+  $("prefTabSystem").classList.toggle("hidden", tabName !== "system");
 }
 
 function updateDigitalPrefsVisibility() {
@@ -364,7 +531,7 @@ function updateThemeCardSelection(themeId) {
   });
 }
 
-async function openPreferencesModal() {
+async function openPreferencesModal(initialTab = "appearance") {
   const s = await api.getSettings();
   state.settings = s;
   state.draftTheme = s.theme;
@@ -373,13 +540,23 @@ async function openPreferencesModal() {
   $("setMonoFont").value = s.mono_font || "cascadia";
   $("setFontSize").value = String(s.font_size || 14);
   $("setFontSizeVal").textContent = `${s.font_size || 14}px`;
+  $("setFontSizeTip").textContent = `${s.font_size || 14}px`;
   $("setCallsignSize").value = String(s.callsign_size || 15);
   $("setCallsignSizeVal").textContent = `${s.callsign_size || 15}px`;
+  $("setCallsignSizeTip").textContent = `${s.callsign_size || 15}px`;
   updateThemeCardSelection(s.theme);
 
   $("setOpCall").value = s.operator_call;
+  $("setOpName").value = s.operator_name || "";
   $("setOpQth").value = s.operator_qth;
+  $("setHomeGrid").value = s.home_grid || "EM22";
+  $("setHomeCounty").value = s.home_county || "Smith";
+  $("setHomeState").value = s.home_state || "TX";
+  $("setLookupCacheTtl").value = String(s.lookup_cache_ttl_days || 30);
   $("setDefPrec").value = s.default_precedence;
+  $("setDefHx").value = s.default_hx || "";
+  $("setDefPrintLayout").value = s.default_print_layout || "1up";
+  $("setAutoSyncSec").value = String(s.auto_sync_interval_sec ?? 30);
   $("setNextNum").value = String(s.next_msg_number);
   $("setQrzUser").value = s.qrz_user || "";
   $("setQrzPass").value = "";
@@ -387,6 +564,7 @@ async function openPreferencesModal() {
   $("setClearQrzPass").checked = false;
   $("qrzTestBanner").classList.add("hidden");
   $("setRgDir").value = s.radiograms_dir;
+  $("dataDirPath").textContent = s.data_dir || s.radiograms_dir || "--";
 
   const d = s.digital;
   $("setDigPacket").checked = Boolean(d.packet_enabled);
@@ -408,13 +586,50 @@ async function openPreferencesModal() {
   $("digitalTestBanner").classList.add("hidden");
   $("digitalTestTranscript").classList.add("hidden");
   updateDigitalPrefsVisibility();
-  setPrefTab("appearance");
+  setPrefTab(initialTab);
   $("settingsModal").classList.remove("hidden");
 }
 
 function closePreferencesRevert() {
   if (state.settings) applyAppearance(state.settings);
   $("settingsModal").classList.add("hidden");
+}
+
+function renderUpdateStatus(status) {
+  state.updateStatus = status;
+  if (!status) return;
+  $("updateVersionPill").textContent = `v${status.current_version || state.settings?.app_version || "0.1.0"}`;
+  $("updateModePill").textContent = (status.install_mode || "source").toUpperCase();
+  $("updateStatusText").textContent = status.message || "";
+  $("btnUpdateBanner").classList.toggle("hidden", !status.update_available);
+  $("btnApplyUpdate").classList.toggle("hidden", !(status.update_available && status.can_self_update));
+
+  const relLink = $("updateReleaseLink");
+  if (status.release_url) {
+    relLink.href = status.release_url;
+    relLink.classList.remove("hidden");
+  }
+
+  const notesEl = $("updateReleaseNotes");
+  if (status.release_notes) {
+    notesEl.textContent = status.release_notes;
+    notesEl.classList.remove("hidden");
+  } else {
+    notesEl.classList.add("hidden");
+  }
+}
+
+async function runUpdateCheck(silent = false) {
+  try {
+    if (!silent) $("updateStatusText").textContent = "Checking GitHub Releases...";
+    const status = await api.checkUpdate();
+    renderUpdateStatus(status);
+    if (!silent) showToast(status.message || "Update check complete");
+  } catch (err) {
+    if (!silent) {
+      $("updateStatusText").textContent = `Update check failed: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
 }
 
 async function openSarModal() {
@@ -437,10 +652,21 @@ async function loadSarStats(month) {
   `;
 }
 
+async function syncSharedFolderNow() {
+  const res = await api.importSharedFolder();
+  await refreshAll();
+  showToast(
+    res.imported > 0
+      ? `Imported ${res.imported} radiogram(s) from shared W5CDN folder`
+      : "Shared W5CDN radiograms folder is in sync"
+  );
+}
+
 async function init() {
   state.settings = await api.getSettings();
   applyAppearance(state.settings);
-  $("opCallBadge").textContent = state.settings.operator_call;
+  applyPanelLayout(state.settings.panel_layout);
+  updateTopbarTelemetry();
   updateClock();
   setInterval(updateClock, 1000);
 
@@ -475,8 +701,12 @@ async function init() {
   });
 
   const liveFontPreview = () => {
-    $("setFontSizeVal").textContent = `${$("setFontSize").value}px`;
-    $("setCallsignSizeVal").textContent = `${$("setCallsignSize").value}px`;
+    const uiPx = `${$("setFontSize").value}px`;
+    const callPx = `${$("setCallsignSize").value}px`;
+    $("setFontSizeVal").textContent = uiPx;
+    $("setFontSizeTip").textContent = uiPx;
+    $("setCallsignSizeVal").textContent = callPx;
+    $("setCallsignSizeTip").textContent = callPx;
     applyAppearance({
       theme: state.draftTheme,
       ui_font: $("setUiFont").value,
@@ -488,6 +718,109 @@ async function init() {
   ["setUiFont", "setMonoFont", "setFontSize", "setCallsignSize"].forEach((id) => {
     $(id).addEventListener("input", liveFontPreview);
     $(id).addEventListener("change", liveFontPreview);
+  });
+
+  // ─── Dockable Panel Controls & Presets ────────────────────────────────────
+  const openPanelsModal = () => $("panelsModal").classList.remove("hidden");
+  $("btnOpenPanels").addEventListener("click", openPanelsModal);
+  $("btnRailPanels").addEventListener("click", openPanelsModal);
+
+  $("btnRailToggleQueues").addEventListener("click", async () => {
+    state.panelLayout.queues.visible = !state.panelLayout.queues.visible;
+    applyPanelLayout(state.panelLayout);
+    await persistPanelLayout();
+  });
+
+  $("btnRailToggleDetail").addEventListener("click", async () => {
+    state.panelLayout.detail.visible = !state.panelLayout.detail.visible;
+    applyPanelLayout(state.panelLayout);
+    await persistPanelLayout();
+  });
+
+  document.querySelectorAll("[data-panel-hide]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const pId = btn.dataset.panelHide;
+      if (state.panelLayout[pId]) {
+        state.panelLayout[pId].visible = false;
+        applyPanelLayout(state.panelLayout);
+        await persistPanelLayout();
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-panel-vis]").forEach((chk) => {
+    chk.addEventListener("change", async () => {
+      const pId = chk.dataset.panelVis;
+      if (state.panelLayout[pId]) {
+        state.panelLayout[pId].visible = chk.checked;
+        applyPanelLayout(state.panelLayout);
+        await persistPanelLayout();
+      }
+    });
+  });
+
+  const handleSetPanelPos = async (spec) => {
+    const [pId, pos] = spec.split(":");
+    if (state.panelLayout[pId]) {
+      state.panelLayout[pId].visible = true;
+      state.panelLayout[pId].position = pos;
+      applyPanelLayout(state.panelLayout);
+      await persistPanelLayout();
+    }
+  };
+
+  document.querySelectorAll("[data-set-panel-pos]").forEach((btn) => {
+    btn.addEventListener("click", () => handleSetPanelPos(btn.dataset.setPanelPos));
+  });
+  document.querySelectorAll("[data-panel-dock]").forEach((btn) => {
+    btn.addEventListener("click", () => handleSetPanelPos(btn.dataset.panelDock));
+  });
+
+  document.querySelectorAll("[data-layout-preset]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const preset = btn.dataset.layoutPreset;
+      if (preset === "standard") {
+        applyPanelLayout({
+          queues: { visible: true, position: "left" },
+          detail: { visible: true, position: "right" },
+          vfo: { visible: true },
+          footer: { visible: true },
+        });
+      } else if (preset === "wideQueue") {
+        applyPanelLayout({
+          queues: { visible: true, position: "top" },
+          detail: { visible: true, position: "bottom" },
+          vfo: { visible: true },
+          footer: { visible: true },
+        });
+      } else if (preset === "queueOnly") {
+        applyPanelLayout({
+          queues: { visible: false, position: "left" },
+          detail: { visible: false, position: "right" },
+          vfo: { visible: true },
+          footer: { visible: true },
+        });
+      }
+      await persistPanelLayout();
+    });
+  });
+
+  // ─── Topbar & Left Rail Actions ───────────────────────────────────────────
+  $("appVersionPill").addEventListener("click", () => openPreferencesModal("system"));
+  $("btnUpdateBanner").addEventListener("click", () => openPreferencesModal("system"));
+  $("opCallBadge").addEventListener("click", () => openPreferencesModal("operator"));
+  $("lookupSourcePill").addEventListener("click", () => openPreferencesModal("operator"));
+  $("btnSettings").addEventListener("click", () => openPreferencesModal("appearance"));
+  $("btnRailPrefs").addEventListener("click", () => openPreferencesModal("appearance"));
+  $("btnCancelPrefs").addEventListener("click", closePreferencesRevert);
+  $("btnCancelPrefsTop").addEventListener("click", closePreferencesRevert);
+
+  $("btnNewRg").addEventListener("click", () => openRgModal(null));
+  $("btnRailNewRg").addEventListener("click", () => openRgModal(null));
+  $("btnSaveAddAnother").addEventListener("click", () => saveRadiogramForm(true));
+  $("rgForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    saveRadiogramForm(false);
   });
 
   document.querySelectorAll("[data-queue]").forEach((btn) => {
@@ -545,13 +878,7 @@ async function init() {
     }
   });
 
-  $("btnNewRg").addEventListener("click", () => openRgModal(null));
-  $("btnSaveAddAnother").addEventListener("click", () => saveRadiogramForm(true));
-  $("rgForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    saveRadiogramForm(false);
-  });
-
+  // ─── Callsign Lookups (Addressee, Origin & Operator Preferences) ──────────
   $("btnLookupToCall").addEventListener("click", async () => {
     const call = $("rgToCall").value.trim().toUpperCase();
     if (!call) return showToast("Enter a callsign in To Callsign first");
@@ -562,6 +889,32 @@ async function init() {
     if (res.city_state_zip) $("rgToCity").value = res.city_state_zip;
     if (res.email) $("rgToEmail").value = res.email;
     showToast(`Filled ${res.callsign} from ${res.source.toUpperCase()}`);
+  });
+
+  $("btnLookupOriginCall").addEventListener("click", async () => {
+    const call = $("rgOrigin").value.trim().toUpperCase();
+    if (!call) return showToast("Enter a Station of Origin callsign first");
+    const res = await api.lookupCallsign(call);
+    if (!res.found) return showToast(res.message || `No record for ${call}`);
+    if (res.qth || res.city_state_zip) {
+      $("rgPlace").value = res.qth || res.city_state_zip;
+    }
+    showToast(`Origin ${res.callsign} → ${res.qth || res.city_state_zip} (${res.source.toUpperCase()})`);
+  });
+
+  $("btnPrefLookupOpCall").addEventListener("click", async () => {
+    const call = $("setOpCall").value.trim().toUpperCase();
+    if (!call) return showToast("Enter your Operator Callsign first");
+    const res = await api.lookupCallsign(call, true);
+    if (!res.found) return showToast(res.message || `No record for ${call}`);
+    if (res.name) $("setOpName").value = res.name;
+    if (res.qth || res.city_state_zip) {
+      $("setOpQth").value = res.qth || res.city_state_zip;
+    }
+    if (res.grid) $("setHomeGrid").value = res.grid;
+    if (res.county) $("setHomeCounty").value = res.county;
+    if (res.state) $("setHomeState").value = res.state;
+    showToast(`Filled ${res.callsign} profile from ${res.source.toUpperCase()}`);
   });
 
   $("rgMessageText").addEventListener("input", updateComposerCheck);
@@ -605,7 +958,7 @@ async function init() {
   $("btnPrintSelected2Up").addEventListener("click", () => {
     const ids = state.checkedIds.size ? [...state.checkedIds] : state.radiograms.map((r) => r.id);
     if (!ids.length) return showToast("No radiograms to print");
-    api.printRadiograms(ids, "2up");
+    api.printRadiograms(ids, state.settings?.default_print_layout || "2up");
   });
   $("btnPushPacket").addEventListener("click", () => openDigitalPushModal("packet"));
   $("btnPushWinlink").addEventListener("click", () => openDigitalPushModal("winlink"));
@@ -665,13 +1018,16 @@ async function init() {
   $("btnSvcRelayed").addEventListener("click", () => openSvc("relayed"));
   $("btnSvcUndeliv").addEventListener("click", () => openSvc("undeliverable"));
 
-  $("btnNewBook").addEventListener("click", () => {
+  const openNewBookModal = () => {
     $("bookOrigin").value = state.settings.operator_call;
     $("bookPlace").value = state.settings.operator_qth;
     $("bookSignature").value = state.settings.operator_call;
     $("bookModal").classList.remove("hidden");
     $("bookTitle").focus();
-  });
+  };
+  $("btnNewBook").addEventListener("click", openNewBookModal);
+  $("btnRailNewBook").addEventListener("click", openNewBookModal);
+
   $("bookForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const lines = $("bookAddressees")
@@ -703,12 +1059,14 @@ async function init() {
   });
 
   $("btnOpenFolder").addEventListener("click", () => api.openRadiogramsFolder());
-  $("btnSarModal").addEventListener("click", openSarModal);
-  $("sarMonth").addEventListener("change", (e) => loadSarStats(e.target.value));
+  $("btnOpenDataFolder").addEventListener("click", () => api.openDataFolder());
+  $("btnSyncSharedFolder").addEventListener("click", syncSharedFolderNow);
+  $("btnRailSyncFolder").addEventListener("click", syncSharedFolderNow);
+  $("btnReloadSharedFolder").addEventListener("click", syncSharedFolderNow);
 
-  $("btnSettings").addEventListener("click", openPreferencesModal);
-  $("btnCancelPrefs").addEventListener("click", closePreferencesRevert);
-  $("btnCancelPrefsTop").addEventListener("click", closePreferencesRevert);
+  $("btnSarModal").addEventListener("click", openSarModal);
+  $("btnRailSar").addEventListener("click", openSarModal);
+  $("sarMonth").addEventListener("change", (e) => loadSarStats(e.target.value));
 
   $("btnPickFolder").addEventListener("click", async () => {
     const picked = await api.pickFolder("Select Shared Radiograms Routing Folder");
@@ -729,9 +1087,17 @@ async function init() {
     if (res.ok) {
       state.settings = await api.getSettings();
       applyAppearance(state.settings);
-      $("opCallBadge").textContent = state.settings.operator_call;
+      applyPanelLayout(state.settings.panel_layout);
       await refreshAll();
     }
+  });
+
+  $("btnCheckUpdate").addEventListener("click", () => runUpdateCheck(false));
+  $("btnApplyUpdate").addEventListener("click", async () => {
+    $("updateStatusText").textContent = "Downloading and verifying SHA-256 checksum...";
+    const res = await api.applyUpdate();
+    $("updateStatusText").textContent = res.message || "";
+    showToast(res.message || "Update action finished");
   });
 
   $("btnTestQrz").addEventListener("click", async () => {
@@ -749,7 +1115,6 @@ async function init() {
   $("setDigMethod").addEventListener("change", updateDigitalPrefsVisibility);
 
   $("btnTestDigital").addEventListener("click", async () => {
-    // Save current digital fields first so test uses current form values
     state.settings = await api.updateSettings({
       digital: {
         packet_enabled: $("setDigPacket").checked,
@@ -778,12 +1143,39 @@ async function init() {
     tr.classList.toggle("hidden", !res.transcript);
   });
 
+  let autoSyncTimer = null;
+  const resetAutoSyncTimer = () => {
+    if (autoSyncTimer) {
+      clearInterval(autoSyncTimer);
+      autoSyncTimer = null;
+    }
+    const sec = Number(state.settings?.auto_sync_interval_sec ?? 30);
+    if (Number.isFinite(sec) && sec >= 5) {
+      autoSyncTimer = setInterval(async () => {
+        const res = await api.importSharedFolder();
+        if (res.imported > 0) {
+          await refreshAll();
+          showToast(`Auto-imported ${res.imported} radiogram(s) from shared folder`);
+        }
+      }, sec * 1000);
+    }
+  };
+  resetAutoSyncTimer();
+
   $("settingsForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     state.settings = await api.updateSettings({
       operator_call: $("setOpCall").value.trim(),
+      operator_name: $("setOpName").value.trim(),
       operator_qth: $("setOpQth").value.trim(),
+      home_grid: $("setHomeGrid").value.trim(),
+      home_county: $("setHomeCounty").value.trim(),
+      home_state: $("setHomeState").value.trim(),
+      lookup_cache_ttl_days: Number.parseInt($("setLookupCacheTtl").value, 10) || 30,
       default_precedence: $("setDefPrec").value,
+      default_hx: $("setDefHx").value.trim(),
+      default_print_layout: $("setDefPrintLayout").value,
+      auto_sync_interval_sec: Number.parseInt($("setAutoSyncSec").value, 10) || 0,
       next_msg_number: Number.parseInt($("setNextNum").value, 10) || 1,
       radiograms_dir: $("setRgDir").value.trim(),
       theme: state.draftTheme,
@@ -813,29 +1205,55 @@ async function init() {
       },
     });
     applyAppearance(state.settings);
-    $("opCallBadge").textContent = state.settings.operator_call;
+    updateTopbarTelemetry();
     syncDigitalButtonsVisibility();
+    resetAutoSyncTimer();
     $("settingsModal").classList.add("hidden");
-    showToast("Preferences saved");
+    showToast("Preferences saved & synced to W5CDN Suite");
+    await refreshAll();
   });
 
   window.addEventListener("keydown", (e) => {
-    if (e.ctrlKey && e.key.toLowerCase() === "n") {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "n") {
       e.preventDefault();
       openRgModal(null);
-    } else if (e.ctrlKey && e.key.toLowerCase() === "k") {
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
       $("searchInput").focus();
-    } else if (e.ctrlKey && e.key === "." && !$("rgModal").classList.contains("hidden")) {
+      $("searchInput").select();
+    } else if ((e.ctrlKey || e.metaKey) && e.key === ".") {
+      if (document.activeElement === $("rgMessageText")) {
+        e.preventDefault();
+        $("btnInsertX").click();
+      }
+    } else if ((e.ctrlKey || e.metaKey) && e.key === ",") {
       e.preventDefault();
-      $("btnInsertX").click();
+      openPreferencesModal("appearance");
+    } else if (e.altKey && e.key.toLowerCase() === "l") {
+      e.preventDefault();
+      openPanelsModal();
+    } else if (e.altKey && e.key.toLowerCase() === "q") {
+      e.preventDefault();
+      $("btnRailToggleQueues").click();
+    } else if (e.altKey && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      $("btnRailToggleDetail").click();
+    } else if (e.altKey && e.key.toLowerCase() === "m") {
+      e.preventDefault();
+      openSarModal();
+    } else if (e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openNewBookModal();
     } else if (e.key === "Escape") {
-      ["rgModal", "bookModal", "sarModal", "digitalPushModal"].forEach((id) => $(id).classList.add("hidden"));
-      if (!$("settingsModal").classList.contains("hidden")) closePreferencesRevert();
+      document.querySelectorAll(".modal-backdrop:not(.hidden)").forEach((el) => {
+        if (el.id === "settingsModal") closePreferencesRevert();
+        else el.classList.add("hidden");
+      });
     }
   });
 
   await refreshAll();
+  void runUpdateCheck(true);
 }
 
 init();

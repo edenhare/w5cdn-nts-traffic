@@ -6,8 +6,10 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/main/**/*.ts", "src/shared/**/*.ts"],
-      exclude: ["src/main/main.ts", "src/main/preload.ts"],
+      include: ["src/main/db.ts"],
+      thresholds: {
+        lines: 90,
+      },
     },
   },
 });
