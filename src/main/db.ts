@@ -2,37 +2,72 @@ import fs from "node:fs";
 import path from "node:path";
 import initSqlJs, { type Database, type SqlValue } from "sql.js";
 import {
+  type PanelLayoutEntry,
+  buildSqliteBackupZip,
+  clampCallsignFontSize,
+  clampUiFontSize,
+  cleanUpper,
   computeArrlCheck,
   computeHxbExpiryIso,
   currentUtcCompact,
   currentUtcDateShort,
+  deleteRadiogramFile,
+  detectInstallMode,
   normalizeArrlHx,
+  parseArrlRadiogramFileText,
   parseHxFlags,
+  resolveCockpitTheme,
+  resolveMonoFont,
+  resolveUiFont,
+  restoreSqliteBackupZip,
+  sanitizeSuitePanelLayout,
+  syncRadiogramToFolder,
   utcNowIso,
-} from "../shared/arrl";
+} from "w5cdn-suite-core";
 import type {
   AppSettings,
   BookCreateInput,
   BpqNtsType,
+  CallsignLookupResult,
   DigitalMethod,
   HandlingLogEntry,
-  MonoFontId,
   MonthlySarStats,
+  OperatorCacheEntry,
   QueueCounts,
   QueueView,
   Radiogram,
   RadiogramBook,
   RadiogramInput,
   SettingsUpdatePatch,
-  ThemeId,
-  UiFontId,
 } from "../shared/types";
-import { deleteRadiogramFile, syncRadiogramToFolder } from "./fileSync";
+
+export const APP_VERSION = "0.1.0";
+export const APP_NAME = "W5CDN NTS Traffic Manager";
+export const UPDATE_REPO = "edenhare/w5cdn-nts-traffic";
+
+export const DEFAULT_NTS_PANEL_LAYOUT: Record<string, PanelLayoutEntry> = {
+  queues: { visible: true, position: "left" },
+  detail: { visible: true, position: "right" },
+  vfo: { visible: true },
+  footer: { visible: true },
+};
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS operators (
+  callsign TEXT PRIMARY KEY,
+  name TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  city_state_zip TEXT NOT NULL DEFAULT '',
+  qth TEXT NOT NULL DEFAULT '',
+  grid TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'none',
+  cached_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS radiogram_books (
@@ -104,24 +139,24 @@ CREATE INDEX IF NOT EXISTS idx_rg_created ON radiograms(created_at);
 CREATE INDEX IF NOT EXISTS idx_log_rg ON handling_log(radiogram_id);
 `;
 
-function cleanUpper(raw: string | undefined, maxLen = 200): string {
-  return (raw || "").replace(/[\r\n]+/g, " ").trim().toUpperCase().slice(0, maxLen);
-}
-
 function cleanBody(raw: string | undefined, maxLen = 4000): string {
   return (raw || "").trim().toUpperCase().slice(0, maxLen);
 }
 
+const OPERATOR_CACHE_TTL_MS = 30 * 24 * 3600 * 1000;
+
 export class TrafficDatabase {
   private db!: Database;
-  private readonly dbPath: string;
+  readonly dbPath: string;
+  readonly baseDir: string;
   private readonly defaultRadiogramsDir: string;
   private readonly defaultOutboxDir: string;
 
   private constructor(dbPath: string, defaultRadiogramsDir: string, defaultOutboxDir?: string) {
     this.dbPath = dbPath;
+    this.baseDir = path.dirname(path.resolve(dbPath));
     this.defaultRadiogramsDir = defaultRadiogramsDir;
-    this.defaultOutboxDir = defaultOutboxDir || path.join(path.dirname(dbPath), "outbox");
+    this.defaultOutboxDir = defaultOutboxDir || path.join(this.baseDir, "outbox");
   }
 
   static async open(
@@ -189,6 +224,7 @@ export class TrafficDatabase {
       mono_font: "cascadia",
       font_size: "14",
       callsign_size: "15",
+      panel_layout: JSON.stringify(DEFAULT_NTS_PANEL_LAYOUT),
       default_precedence: "R",
       next_msg_number: "1",
       qrz_user: (process.env.QRZ_USER || "").trim(),
@@ -226,22 +262,27 @@ export class TrafficDatabase {
   getSettings(): AppSettings {
     const map = this.getRawSettingsMap();
     const nextNum = Number.parseInt(map.next_msg_number || "1", 10);
-    const fontSize = Number.parseInt(map.font_size || "14", 10);
-    const callSize = Number.parseInt(map.callsign_size || "15", 10);
     const bpqPort = Number.parseInt(map.dig_bpq_port || "8010", 10);
+    const qrzUser = map.qrz_user || "";
+    const qrzPassSet = Boolean(map.qrz_pass);
     return {
+      app_version: APP_VERSION,
+      install_mode: detectInstallMode(),
+      data_dir: this.baseDir,
       operator_call: map.operator_call || "W5CDN",
       operator_qth: map.operator_qth || "",
       radiograms_dir: map.radiograms_dir || this.defaultRadiogramsDir,
-      theme: (map.theme as ThemeId) || "shack-dark",
-      ui_font: (map.ui_font as UiFontId) || "system",
-      mono_font: (map.mono_font as MonoFontId) || "cascadia",
-      font_size: Number.isFinite(fontSize) ? Math.min(22, Math.max(11, fontSize)) : 14,
-      callsign_size: Number.isFinite(callSize) ? Math.min(26, Math.max(12, callSize)) : 15,
+      theme: resolveCockpitTheme(map.theme, "shack-dark"),
+      ui_font: resolveUiFont(map.ui_font, "system"),
+      mono_font: resolveMonoFont(map.mono_font, "cascadia"),
+      font_size: clampUiFontSize(map.font_size, 14),
+      callsign_size: clampCallsignFontSize(map.callsign_size, 15),
+      panel_layout: sanitizeSuitePanelLayout(map.panel_layout, DEFAULT_NTS_PANEL_LAYOUT),
       default_precedence: (map.default_precedence as AppSettings["default_precedence"]) || "R",
       next_msg_number: Number.isFinite(nextNum) && nextNum > 0 ? nextNum : 1,
-      qrz_user: map.qrz_user || "",
-      qrz_pass_set: Boolean(map.qrz_pass),
+      qrz_user: qrzUser,
+      qrz_pass_set: qrzPassSet,
+      qrz_configured: Boolean(qrzUser && qrzPassSet),
       digital: {
         packet_enabled: map.dig_packet_enabled === "1",
         winlink_enabled: map.dig_winlink_enabled === "1",
@@ -278,14 +319,18 @@ export class TrafficDatabase {
     if (patch.radiograms_dir !== undefined) {
       this.setSetting("radiograms_dir", patch.radiograms_dir.trim() || this.defaultRadiogramsDir);
     }
-    if (patch.theme !== undefined) this.setSetting("theme", patch.theme);
-    if (patch.ui_font !== undefined) this.setSetting("ui_font", patch.ui_font);
-    if (patch.mono_font !== undefined) this.setSetting("mono_font", patch.mono_font);
+    if (patch.theme !== undefined) this.setSetting("theme", resolveCockpitTheme(patch.theme));
+    if (patch.ui_font !== undefined) this.setSetting("ui_font", resolveUiFont(patch.ui_font));
+    if (patch.mono_font !== undefined) this.setSetting("mono_font", resolveMonoFont(patch.mono_font));
     if (patch.font_size !== undefined && Number.isFinite(patch.font_size)) {
-      this.setSetting("font_size", String(Math.min(22, Math.max(11, Math.round(patch.font_size)))));
+      this.setSetting("font_size", String(clampUiFontSize(patch.font_size)));
     }
     if (patch.callsign_size !== undefined && Number.isFinite(patch.callsign_size)) {
-      this.setSetting("callsign_size", String(Math.min(26, Math.max(12, Math.round(patch.callsign_size)))));
+      this.setSetting("callsign_size", String(clampCallsignFontSize(patch.callsign_size)));
+    }
+    if (patch.panel_layout !== undefined) {
+      const sanitized = sanitizeSuitePanelLayout(patch.panel_layout, DEFAULT_NTS_PANEL_LAYOUT);
+      this.setSetting("panel_layout", JSON.stringify(sanitized));
     }
     if (patch.default_precedence !== undefined) this.setSetting("default_precedence", patch.default_precedence);
     if (patch.next_msg_number !== undefined && Number.isFinite(patch.next_msg_number) && patch.next_msg_number > 0) {
@@ -327,12 +372,77 @@ export class TrafficDatabase {
     return this.getSettings();
   }
 
+  // ─── Local Operator Lookup Cache (30-Day Offline Resilience) ──────────────
+  getCachedOperator(callsign: string): OperatorCacheEntry | null {
+    const clean = cleanUpper(callsign, 24);
+    if (!clean) return null;
+    const row = this.queryOne<Record<string, unknown>>("SELECT * FROM operators WHERE callsign = ?", [clean]);
+    if (!row) return null;
+    return {
+      callsign: String(row.callsign || ""),
+      name: String(row.name || ""),
+      address: String(row.address || ""),
+      city_state_zip: String(row.city_state_zip || ""),
+      qth: String(row.qth || ""),
+      grid: String(row.grid || ""),
+      email: String(row.email || ""),
+      source: String(row.source || "cache"),
+      cached_at: String(row.cached_at || ""),
+    };
+  }
+
+  cacheOperatorLookup(res: CallsignLookupResult): void {
+    if (!res.found || !res.callsign) return;
+    this.db.run(
+      `INSERT INTO operators (callsign, name, address, city_state_zip, qth, grid, email, source, cached_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(callsign) DO UPDATE SET
+         name = CASE WHEN excluded.name != '' THEN excluded.name ELSE operators.name END,
+         address = CASE WHEN excluded.address != '' THEN excluded.address ELSE operators.address END,
+         city_state_zip = CASE WHEN excluded.city_state_zip != '' THEN excluded.city_state_zip ELSE operators.city_state_zip END,
+         qth = CASE WHEN excluded.qth != '' THEN excluded.qth ELSE operators.qth END,
+         grid = CASE WHEN excluded.grid != '' THEN excluded.grid ELSE operators.grid END,
+         email = CASE WHEN excluded.email != '' THEN excluded.email ELSE operators.email END,
+         source = excluded.source,
+         cached_at = excluded.cached_at`,
+      [
+        cleanUpper(res.callsign, 24),
+        cleanUpper(res.name, 120),
+        cleanUpper(res.address, 200),
+        cleanUpper(res.city_state_zip, 160),
+        cleanUpper(res.qth, 120),
+        cleanUpper(res.grid, 16),
+        (res.email || "").trim().slice(0, 120),
+        res.source,
+        utcNowIso(),
+      ]
+    );
+    this.persist();
+  }
+
+  isOperatorCacheFresh(entry: OperatorCacheEntry | null): boolean {
+    if (!entry || !entry.cached_at) return false;
+    const ageMs = Date.now() - Date.parse(entry.cached_at);
+    return Number.isFinite(ageMs) && ageMs >= 0 && ageMs < OPERATOR_CACHE_TTL_MS;
+  }
+
+  // ─── Backups (.zip with net_logger parity + raw .db support) ──────────────
   exportBackupBytes(): Uint8Array {
     return this.db.export();
   }
 
-  async restoreBackupFromFile(backupFilePath: string): Promise<void> {
-    const bytes = fs.readFileSync(backupFilePath);
+  async exportBackupZipBytes(): Promise<Buffer> {
+    const s = this.getSettings();
+    return buildSqliteBackupZip({
+      appName: APP_NAME,
+      appVersion: APP_VERSION,
+      dbFileName: "nts_traffic.db",
+      dbBytes: this.exportBackupBytes(),
+      radiogramsDir: s.radiograms_dir,
+    });
+  }
+
+  async replaceFromBytes(bytes: Uint8Array): Promise<void> {
     const SQL = await initSqlJs();
     const candidate = new SQL.Database(bytes);
     candidate.run("PRAGMA foreign_keys = ON;");
@@ -341,6 +451,76 @@ export class TrafficDatabase {
     this.db = candidate;
     this.ensureDefaultSettings();
     this.persist();
+  }
+
+  async restoreBackupFromFile(backupFilePath: string): Promise<{ ok: boolean; restored_radiograms: number; message: string }> {
+    const bytes = fs.readFileSync(backupFilePath);
+    return this.restoreBackupFromBuffer(bytes);
+  }
+
+  async restoreBackupFromBuffer(zipOrDbBytes: Buffer | Uint8Array): Promise<{ ok: boolean; restored_radiograms: number; message: string }> {
+    const s = this.getSettings();
+    const res = await restoreSqliteBackupZip({
+      expectedDbFileName: "nts_traffic.db",
+      zipBytes: zipOrDbBytes,
+      radiogramsDir: s.radiograms_dir,
+      onReplaceDbBytes: (dbBytes) => this.replaceFromBytes(dbBytes),
+    });
+    this.importSharedRadiogramsFromFolder();
+    return res;
+  }
+
+  async createPreUpdateBackup(): Promise<string | null> {
+    try {
+      fs.mkdirSync(this.baseDir, { recursive: true });
+      const zipBuf = await this.exportBackupZipBytes();
+      const bakPath = path.join(this.baseDir, "nts_traffic.pre_update.bak");
+      fs.writeFileSync(bakPath, zipBuf);
+      return bakPath;
+    } catch {
+      return null;
+    }
+  }
+
+  // ─── Two-Way Shared Radiograms Folder Sync (Imports from W5CDN Net Logger) ─
+  importSharedRadiogramsFromFolder(folderPath?: string): { imported: number } {
+    const targetDir = path.resolve(folderPath || this.getSettings().radiograms_dir);
+    if (!fs.existsSync(targetDir)) return { imported: 0 };
+
+    const existingRows = this.queryAll<{ file_path: string; msg_number: string; station_of_origin: string; date_filed: string }>(
+      "SELECT file_path, msg_number, station_of_origin, date_filed FROM radiograms"
+    );
+    const knownPaths = new Set(existingRows.map((r) => (r.file_path ? path.resolve(r.file_path) : "")));
+    const knownKeys = new Set(
+      existingRows.map(
+        (r) => `${String(r.msg_number || "").toUpperCase()}|${String(r.station_of_origin || "").toUpperCase()}|${String(r.date_filed || "").toUpperCase()}`
+      )
+    );
+
+    let imported = 0;
+    for (const entry of fs.readdirSync(targetDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".txt")) continue;
+      const fullPath = path.resolve(targetDir, entry.name);
+      if (knownPaths.has(fullPath)) continue;
+
+      let text = "";
+      try {
+        text = fs.readFileSync(fullPath, "utf-8");
+      } catch {
+        continue;
+      }
+      const parsed = parseArrlRadiogramFileText(text, fullPath);
+      if (!parsed || !parsed.msg_number) continue;
+
+      const dedupKey = `${parsed.msg_number}|${parsed.station_of_origin || ""}|${parsed.date_filed || ""}`;
+      if (knownKeys.has(dedupKey)) continue;
+
+      const created = this.createRadiogram(parsed);
+      knownPaths.add(path.resolve(created.file_path));
+      knownKeys.add(dedupKey);
+      imported += 1;
+    }
+    return { imported };
   }
 
   private mapRadiogram(row: Record<string, unknown>): Radiogram {

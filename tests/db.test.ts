@@ -184,5 +184,47 @@ describe("TrafficDatabase & synced radiograms folder", () => {
     expect(db.getRadiogram(rg.id)?.msg_number).toBe("50");
     expect(db.getSettings().theme).toBe("paper-warm");
     expect(db.getSettings().qrz_pass_set).toBe(true);
+
+    // ZIP backup & restore + Pre-update backup + Shared folder two-way import + Operator cache
+    const zipBytes = await db.exportBackupZipBytes();
+    const bakPath = await db.createPreUpdateBackup();
+    expect(bakPath).not.toBeNull();
+    expect(fs.existsSync(bakPath!)).toBe(true);
+
+    db.cacheOperatorLookup({
+      found: true,
+      source: "qrz",
+      callsign: "W5CDN",
+      name: "EDEN HARE",
+      address: "100 MAIN ST",
+      city: "TYLER",
+      state: "TX",
+      zip: "75701",
+      city_state_zip: "TYLER, TX 75701",
+      county: "SMITH",
+      qth: "TYLER, TX",
+      grid: "EM22",
+      lat: 32.3513,
+      lon: -95.3011,
+      country: "UNITED STATES",
+      license_class: "EXTRA",
+      email: "w5cdn@example.org",
+    });
+    const cachedOp = db.getCachedOperator("w5cdn");
+    expect(db.isOperatorCacheFresh(cachedOp)).toBe(true);
+    expect(cachedOp?.name).toBe("EDEN HARE");
+
+    // Simulate an external radiogram created in W5CDN Net Logger inside the shared radiograms folder
+    fs.mkdirSync(customDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(customDir, "2026-11-28_NR888_K5NET_id99.txt"),
+      "NR 888 P HXC K5NET 5 TYLER, TX 1800Z NOV 28\nEOC SMITH COUNTY\nTYLER, TX 75702\nBT\nEXTERNAL NET LOGGER MESSAGE TEST\nBT\nK5NET\nAR\n"
+    );
+    const imp = db.importSharedRadiogramsFromFolder(customDir);
+    expect(imp.imported).toBe(1);
+    expect(db.listRadiograms("all", "EXTERNAL NET LOGGER")).toHaveLength(1);
+
+    const zipRes = await db.restoreBackupFromBuffer(zipBytes);
+    expect(zipRes.ok).toBe(true);
   });
 });
