@@ -232,6 +232,25 @@
 }
 
 * { box-sizing: border-box; }
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-input);
+  border-left: 1px solid var(--border);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 2px solid var(--bg-input);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+::-webkit-scrollbar-corner {
+  background: var(--bg-input);
+}
 html, body {
   height: 100%; margin: 0; font-family: var(--font-sans); font-size: var(--font-size);
   background: var(--bg); color: var(--text);
@@ -489,17 +508,25 @@ textarea.input { resize: vertical; line-height: 1.45; }
   display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
 }
 .modal {
-  width: min(640px, 96vw); max-height: 92vh; background: var(--surface);
+  width: min(640px, 96vw); max-height: 90vh; background: var(--surface);
   border: 1px solid var(--border-strong); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden;
 }
 .modal-lg { width: min(880px, 96vw); }
+.modal > form {
+  display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden;
+}
 .modal-header, .modal-footer {
+  flex-shrink: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 12px 16px; border-bottom: 1px solid var(--border);
 }
 .modal-footer { border-bottom: none; border-top: 1px solid var(--border); }
 .modal-header h2 { margin: 0; font-size: 1.04em; }
-.modal-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; }
+.modal-body {
+  flex: 1 1 auto; min-width: 0; min-height: 0; max-height: calc(90vh - 135px);
+  padding: 14px 16px; overflow-y: scroll; scrollbar-gutter: stable;
+  display: flex; flex-direction: column; gap: 11px;
+}
 
 .panels-grid-row {
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px;
@@ -519,6 +546,7 @@ textarea.input { resize: vertical; line-height: 1.45; }
 .seg-btn.active { background: var(--accent); color: var(--accent-text); }
 
 .tabs-bar {
+  flex-shrink: 0;
   display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--border);
   background: var(--surface); flex-wrap: wrap;
 }
