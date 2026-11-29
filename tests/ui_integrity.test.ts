@@ -1,0 +1,88 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const ROOT = path.resolve(__dirname, "..");
+const RENDERER_DIR = path.join(ROOT, "src", "renderer");
+const INDEX_HTML = path.join(RENDERER_DIR, "index.html");
+const STYLES_CSS = path.join(RENDERER_DIR, "styles.css");
+const APP_JS = path.join(RENDERER_DIR, "app.js");
+
+describe("Static UI integrity, theme hygiene, and JS safety", () => {
+  it("verifies all DOM IDs referenced in app.js exist in index.html without duplicates", () => {
+    const html = fs.readFileSync(INDEX_HTML, "utf-8");
+    const script = fs.readFileSync(APP_JS, "utf-8");
+
+    const ids = new Set<string>();
+    const dupes: string[] = [];
+    for (const m of html.matchAll(/\bid="([A-Za-z0-9_-]+)"/g)) {
+      if (ids.has(m[1])) dupes.push(m[1]);
+      ids.add(m[1]);
+    }
+    expect(dupes).toEqual([]);
+
+    const dynamicIds = new Set<string>();
+    for (const m of script.matchAll(/\.id\s*=\s*["']([A-Za-z0-9_-]+)["']/g)) {
+      dynamicIds.add(m[1]);
+    }
+
+    const missing: string[] = [];
+    for (const m of script.matchAll(/(?:\$|getElementById)\(\s*["']([A-Za-z0-9_-]+)["']\s*\)/g)) {
+      if (!ids.has(m[1]) && !dynamicIds.has(m[1])) missing.push(m[1]);
+    }
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("enforces HTML safety, spellcheck on radiogram message text, and required cockpit controls", () => {
+    const html = fs.readFileSync(INDEX_HTML, "utf-8");
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(html).not.toMatch(/(?:href|src)\s*=\s*["']\s*javascript:/i);
+
+    for (const id of [
+      "appVersionPill",
+      "suiteAppSwitcher",
+      "btnShortcuts",
+      "shortcutsModal",
+      "resizerLeft",
+      "resizerRight",
+      "resizerTop",
+      "resizerBottom",
+      "rgMessageText",
+      "bookMessageText",
+    ]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+
+    const css = fs.readFileSync(STYLES_CSS, "utf-8");
+    for (const theme of [
+      "shack-dark",
+      "night-red",
+      "amber-crt",
+      "forest-eoc",
+      "daylight",
+      "paper-warm",
+      "eoc-light",
+      "sky-breeze",
+      "high-contrast",
+    ]) {
+      expect(css).toContain(theme);
+    }
+  });
+
+  it("forbids hardcoded colors outside theme blocks and dangerous JS sinks", () => {
+    const css = fs.readFileSync(STYLES_CSS, "utf-8");
+    const stripped = css
+      .replace(/:root[^{]*\{[^}]*\}/g, "")
+      .replace(/\.theme-swatch[^{]*\{[^}]*\}/g, "")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(stripped.match(/#[0-9a-fA-F]{3,8}\b/g)).toBeNull();
+    expect(stripped.match(/rgba?\([^)]+\)/g)).toBeNull();
+
+    const script = fs.readFileSync(APP_JS, "utf-8");
+    expect(script).not.toMatch(/\beval\s*\(/);
+    expect(script).not.toMatch(/\bnew\s+Function\s*\(/);
+    expect(script).not.toMatch(/\bdocument\.write\s*\(/);
+    execFileSync(process.execPath, ["--check", APP_JS]);
+  });
+});

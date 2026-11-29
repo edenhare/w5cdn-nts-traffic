@@ -1,8 +1,13 @@
 import fs from "node:fs";
+import path from "node:path";
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import {
   ARL_TEXTS,
   CallsignLookupClient,
+  type SuiteAppDiscoveryResult,
+  type SuiteAppId,
+  type SuiteDiscoveryOptions,
+  type SuiteLaunchResult,
   type UpdateCheckResult,
   applyGitUpdate,
   applyStandaloneUpdate,
@@ -12,9 +17,12 @@ import {
   checkForUpdate,
   currentUtcCompact,
   detectInstallMode,
+  discoverInstalledSuiteApps,
   formatArrlBookText,
   formatArrlRadiogramText,
+  launchInstalledSuiteApp,
   pushRadiogramDigital,
+  registerInstalledSuiteApp,
   safeUpdateErrorMessage,
   testBpqTelnetConnection,
 } from "w5cdn-suite-core";
@@ -56,6 +64,9 @@ export interface NtsServiceLayer {
   getMonthlySarStats: (month: string) => ReturnType<TrafficDatabase["getMonthlySarStats"]>;
   checkUpdate: () => Promise<UpdateCheckResult>;
   applyUpdate: () => Promise<Record<string, unknown>>;
+  listSuiteApps: () => SuiteAppDiscoveryResult;
+  launchSuiteApp: (targetAppId: SuiteAppId) => SuiteLaunchResult;
+  setSuiteDiscoveryOptions: (patch: Partial<SuiteDiscoveryOptions>) => void;
 }
 
 export function createNtsServiceLayer(
@@ -64,10 +75,27 @@ export function createNtsServiceLayer(
     fetchImpl?: typeof fetch;
     offlineOnly?: boolean;
     onRestartRequested?: () => void;
+    suiteDiscoveryOptions?: Partial<SuiteDiscoveryOptions>;
   }
 ): NtsServiceLayer {
   const lookupClient = new CallsignLookupClient(`W5CDN-NTSTraffic/${APP_VERSION}`);
   const fetchImpl = opts?.fetchImpl ?? fetch;
+  const projectRoot = path.resolve(__dirname, "..", "..");
+  const sharedDir = path.resolve(db.baseDir, "..", "shared");
+  let suiteDiscoveryOpts: SuiteDiscoveryOptions = {
+    currentAppId: "NTS",
+    sharedDir,
+    workspaceParentDir: path.dirname(projectRoot),
+    ...opts?.suiteDiscoveryOptions,
+  };
+
+  registerInstalledSuiteApp({
+    sharedDir,
+    appId: "NTS",
+    mode: detectInstallMode() === "standalone" ? "packaged" : "source",
+    launchPath: detectInstallMode() === "standalone" ? process.execPath : projectRoot,
+    version: APP_VERSION,
+  });
 
   return {
     getSettings: () => db.getSettings(),
@@ -254,6 +282,11 @@ export function createNtsServiceLayer(
         return { ok: false, message: safeUpdateErrorMessage(err) };
       }
     },
+    listSuiteApps: () => discoverInstalledSuiteApps(suiteDiscoveryOpts),
+    launchSuiteApp: (targetAppId: SuiteAppId) => launchInstalledSuiteApp(targetAppId, suiteDiscoveryOpts),
+    setSuiteDiscoveryOptions: (patch: Partial<SuiteDiscoveryOptions>) => {
+      suiteDiscoveryOpts = { ...suiteDiscoveryOpts, ...patch, currentAppId: "NTS" };
+    },
   };
 }
 
@@ -328,6 +361,8 @@ export function registerIpcHandlers(
 
   ipcMain.handle("update:check", () => svc.checkUpdate());
   ipcMain.handle("update:apply", () => svc.applyUpdate());
+  ipcMain.handle("suite:listApps", () => svc.listSuiteApps());
+  ipcMain.handle("suite:launchApp", (_e, targetAppId: SuiteAppId) => svc.launchSuiteApp(targetAppId));
 
   ipcMain.handle("lookup:callsign", (_e, callsign: string, refresh?: boolean) =>
     svc.lookupCallsign(callsign, refresh)

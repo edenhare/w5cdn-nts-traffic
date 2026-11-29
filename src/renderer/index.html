@@ -22,6 +22,7 @@
         <button type="button" class="pill pill-mono call-text pill-btn" id="opCallBadge" title="Active Operator Callsign — click to edit Preferences">W5CDN</button>
         <button type="button" class="pill pill-mono pill-btn" id="lookupSourcePill" title="Callsign lookup source — click to configure QRZ XML credentials">CALLOOK</button>
         <button type="button" class="btn btn-success btn-xs hidden" id="btnUpdateBanner" title="A newer version of W5CDN NTS Traffic Manager is available">↑ Update Available</button>
+        <div class="suite-switcher hidden" id="suiteAppSwitcher" role="group" aria-label="W5CDN Suite App Switcher"></div>
       </div>
 
       <!-- Center Digital Traffic Telemetry Readout (VFO-style cluster) -->
@@ -42,6 +43,7 @@
         <button type="button" class="btn btn-sm" id="btnOpenFolder" title="Open synced radiograms folder">Folder</button>
         <button type="button" class="btn btn-sm" id="btnSarModal" title="Monthly SAR / BPL Tally (Alt+M)">Monthly SAR</button>
         <button type="button" class="btn btn-sm" id="btnSettings" title="Preferences (Ctrl+,)">Preferences</button>
+        <button type="button" class="btn btn-sm" id="btnShortcuts" title="Keyboard Shortcuts (?)">?</button>
 
         <!-- Dual Precision Instrument Clocks (UTC + Local) -->
         <div class="clocks">
@@ -103,6 +105,7 @@
 
       <div class="dock-stage" id="dockStage">
         <div class="dock-zone dock-horizontal hidden" id="dockTop"></div>
+        <div class="dock-resizer dock-resizer-h hidden" id="resizerTop" data-resize-zone="top" title="Drag to resize top panel"></div>
 
         <div class="dock-middle" id="dockMiddle">
           <div class="dock-zone dock-vertical" id="dockLeft">
@@ -111,6 +114,7 @@
               <div class="dock-panel-header">
                 <span class="sidebar-heading" style="margin:0;">Traffic Queues</span>
                 <div class="dock-mini-group" title="Dock Traffic Queues panel">
+                  <button type="button" class="dock-mini-btn" data-panel-collapse="queues" title="Collapse / Expand Traffic Queues">▾</button>
                   <button type="button" class="dock-mini-btn active" data-panel-dock="queues:left" title="Left">◧</button>
                   <button type="button" class="dock-mini-btn" data-panel-dock="queues:right" title="Right">◨</button>
                   <button type="button" class="dock-mini-btn" data-panel-dock="queues:top" title="Top">⬒</button>
@@ -118,37 +122,40 @@
                   <button type="button" class="btn btn-ghost btn-xs" data-panel-hide="queues" title="Hide Queues Panel (Alt+Q)">✕</button>
                 </div>
               </div>
-              <div class="sidebar-section">
-                <button type="button" class="queue-btn active" data-queue="needs_action">
-                  <span>Needs Action</span>
-                  <span class="count-pill" id="cntNeedsAction">0</span>
-                </button>
-                <button type="button" class="queue-btn" data-queue="ready_relay">
-                  <span>Ready for Relay</span>
-                  <span class="count-pill" id="cntReadyRelay">0</span>
-                </button>
-                <button type="button" class="queue-btn" data-queue="followup">
-                  <span>Follow-Up (HXC/D/B)</span>
-                  <span class="count-pill count-warn" id="cntFollowup">0</span>
-                </button>
-                <button type="button" class="queue-btn" data-queue="archive">
-                  <span>Archive (Done)</span>
-                  <span class="count-pill" id="cntArchive">0</span>
-                </button>
-                <button type="button" class="queue-btn" data-queue="all">
-                  <span>All Messages</span>
-                  <span class="count-pill" id="cntAll">0</span>
-                </button>
-              </div>
+              <div class="dock-panel-body">
+                <div class="sidebar-section">
+                  <button type="button" class="queue-btn active" data-queue="needs_action">
+                    <span>Needs Action</span>
+                    <span class="count-pill" id="cntNeedsAction">0</span>
+                  </button>
+                  <button type="button" class="queue-btn" data-queue="ready_relay">
+                    <span>Ready for Relay</span>
+                    <span class="count-pill" id="cntReadyRelay">0</span>
+                  </button>
+                  <button type="button" class="queue-btn" data-queue="followup">
+                    <span>Follow-Up (HXC/D/B)</span>
+                    <span class="count-pill count-warn" id="cntFollowup">0</span>
+                  </button>
+                  <button type="button" class="queue-btn" data-queue="archive">
+                    <span>Archive (Done)</span>
+                    <span class="count-pill" id="cntArchive">0</span>
+                  </button>
+                  <button type="button" class="queue-btn" data-queue="all">
+                    <span>All Messages</span>
+                    <span class="count-pill" id="cntAll">0</span>
+                  </button>
+                </div>
 
-              <div class="sidebar-section">
-                <div class="sidebar-heading">Book Messages</div>
-                <div id="booksList" class="books-list">
-                  <div class="muted-small">No book messages yet.</div>
+                <div class="sidebar-section">
+                  <div class="sidebar-heading">Book Messages</div>
+                  <div id="booksList" class="books-list">
+                    <div class="muted-small">No book messages yet.</div>
+                  </div>
                 </div>
               </div>
             </aside>
           </div>
+          <div class="dock-resizer dock-resizer-v" id="resizerLeft" data-resize-zone="left" title="Drag to resize left panel"></div>
 
           <!-- Center Stage: Active Radiogram Queue Table -->
           <section class="queue-pane" id="centerQueuePane">
@@ -177,12 +184,14 @@
             </div>
           </section>
 
+          <div class="dock-resizer dock-resizer-v" id="resizerRight" data-resize-zone="right" title="Drag to resize right panel"></div>
           <div class="dock-zone dock-vertical" id="dockRight">
             <!-- Dockable Panel: Radiogram Inspector & Handling Log -->
             <section class="detail-pane dock-panel" id="detailPane" data-panel-id="detail" aria-label="Radiogram Inspector">
               <div class="dock-panel-header">
                 <span class="sidebar-heading" style="margin:0;">Radiogram Inspector</span>
                 <div class="dock-mini-group" title="Dock Radiogram Inspector panel">
+                  <button type="button" class="dock-mini-btn" data-panel-collapse="detail" title="Collapse / Expand Radiogram Inspector">▾</button>
                   <button type="button" class="dock-mini-btn" data-panel-dock="detail:left" title="Left">◧</button>
                   <button type="button" class="dock-mini-btn active" data-panel-dock="detail:right" title="Right">◨</button>
                   <button type="button" class="dock-mini-btn" data-panel-dock="detail:top" title="Top">⬒</button>
@@ -190,50 +199,53 @@
                   <button type="button" class="btn btn-ghost btn-xs" data-panel-hide="detail" title="Hide Inspector Panel (Alt+D)">✕</button>
                 </div>
               </div>
-              <div class="empty-detail" id="emptyDetail">
-                <p>Select a radiogram from the queue or press <strong>+ New Radiogram</strong> (<code>Ctrl+N</code>) to begin.</p>
-              </div>
-              <div id="detailContent" class="hidden">
-                <div class="detail-header">
-                  <div>
-                    <h2 id="detailTitle">NR —</h2>
-                    <div class="detail-sub" id="detailMeta"></div>
-                  </div>
-                  <div class="detail-actions">
-                    <button type="button" class="btn btn-sm btn-primary" id="btnEditRg">Edit</button>
-                    <button type="button" class="btn btn-sm" id="btnCopyText">Copy Text</button>
-                    <button type="button" class="btn btn-sm" id="btnPrint1Up">Print 1-Up</button>
-                    <button type="button" class="btn btn-sm" id="btnPrint2Up">Print 2-Up</button>
-                    <button type="button" class="btn btn-sm btn-success hidden" id="btnPushPacket">Push Packet</button>
-                    <button type="button" class="btn btn-sm btn-primary hidden" id="btnPushWinlink">Push Winlink</button>
-                    <button type="button" class="btn btn-sm btn-danger" id="btnDeleteRg">Delete</button>
-                  </div>
+              <div class="dock-panel-body">
+                <div class="empty-detail" id="emptyDetail">
+                  <p>Select a radiogram from the queue or press <strong>+ New Radiogram</strong> (<code>Ctrl+N</code>) to begin.</p>
                 </div>
+                <div id="detailContent" class="hidden">
+                  <div class="detail-header">
+                    <div>
+                      <h2 id="detailTitle">NR —</h2>
+                      <div class="detail-sub" id="detailMeta"></div>
+                    </div>
+                    <div class="detail-actions">
+                      <button type="button" class="btn btn-sm btn-primary" id="btnEditRg">Edit</button>
+                      <button type="button" class="btn btn-sm" id="btnCopyText">Copy Text</button>
+                      <button type="button" class="btn btn-sm" id="btnPrint1Up">Print 1-Up</button>
+                      <button type="button" class="btn btn-sm" id="btnPrint2Up">Print 2-Up</button>
+                      <button type="button" class="btn btn-sm btn-success hidden" id="btnPushPacket">Push Packet</button>
+                      <button type="button" class="btn btn-sm btn-primary hidden" id="btnPushWinlink">Push Winlink</button>
+                      <button type="button" class="btn btn-sm btn-danger" id="btnDeleteRg">Delete</button>
+                    </div>
+                  </div>
 
-                <div class="quick-status-bar">
-                  <span class="muted-small">Quick Status:</span>
-                  <button type="button" class="btn btn-xs" data-quick-status="ASSIGNED">Assigned</button>
-                  <button type="button" class="btn btn-xs btn-success" data-quick-status="RELAYED">Mark Relayed</button>
-                  <button type="button" class="btn btn-xs btn-success" data-quick-status="DELIVERED">Mark Delivered</button>
-                  <button type="button" class="btn btn-xs" data-quick-status="CANCELLED">Cancel</button>
-                  <span class="spacer"></span>
-                  <button type="button" class="btn btn-xs btn-amber" id="btnSvcDelivered" title="Create SVC reply reporting delivery (HXC)">+ SVC Delivered</button>
-                  <button type="button" class="btn btn-xs btn-amber" id="btnSvcRelayed" title="Create SVC reply reporting relay (HXD)">+ SVC Relayed</button>
-                  <button type="button" class="btn btn-xs" id="btnSvcUndeliv" title="Create ARL 67 Undeliverable SVC">+ SVC Undeliv</button>
+                  <div class="quick-status-bar">
+                    <span class="muted-small">Quick Status:</span>
+                    <button type="button" class="btn btn-xs" data-quick-status="ASSIGNED">Assigned</button>
+                    <button type="button" class="btn btn-xs btn-success" data-quick-status="RELAYED">Mark Relayed</button>
+                    <button type="button" class="btn btn-xs btn-success" data-quick-status="DELIVERED">Mark Delivered</button>
+                    <button type="button" class="btn btn-xs" data-quick-status="CANCELLED">Cancel</button>
+                    <span class="spacer"></span>
+                    <button type="button" class="btn btn-xs btn-amber" id="btnSvcDelivered" title="Create SVC reply reporting delivery (HXC)">+ SVC Delivered</button>
+                    <button type="button" class="btn btn-xs btn-amber" id="btnSvcRelayed" title="Create SVC reply reporting relay (HXD)">+ SVC Relayed</button>
+                    <button type="button" class="btn btn-xs" id="btnSvcUndeliv" title="Create ARL 67 Undeliverable SVC">+ SVC Undeliv</button>
+                  </div>
+
+                  <div id="detailAlertBanner" class="alert-banner hidden"></div>
+
+                  <label class="field-label">Official ARRL Radiogram Text</label>
+                  <pre class="rg-preview" id="detailPreview"></pre>
+
+                  <label class="field-label">Handling Audit Log</label>
+                  <div id="detailLogs" class="handling-logs"></div>
                 </div>
-
-                <div id="detailAlertBanner" class="alert-banner hidden"></div>
-
-                <label class="field-label">Official ARRL Radiogram Text</label>
-                <pre class="rg-preview" id="detailPreview"></pre>
-
-                <label class="field-label">Handling Audit Log</label>
-                <div id="detailLogs" class="handling-logs"></div>
               </div>
             </section>
           </div>
         </div>
 
+        <div class="dock-resizer dock-resizer-h hidden" id="resizerBottom" data-resize-zone="bottom" title="Drag to resize bottom panel"></div>
         <div class="dock-zone dock-horizontal hidden" id="dockBottom"></div>
       </div>
     </div>
@@ -1098,6 +1110,34 @@
           <button type="submit" class="btn btn-primary">Save Preferences</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Keyboard Shortcuts Reference (Parity with Net Logger & RadioPlanner) -->
+  <div class="modal-backdrop hidden" id="shortcutsModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+      <div class="modal-header">
+        <h2 id="shortcutsTitle">Keyboard Shortcuts</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-close="shortcutsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-grid">
+          <div class="shortcut-item"><span>New Radiogram</span><span class="kbd">Ctrl+N</span></div>
+          <div class="shortcut-item"><span>New Book Message</span><span class="kbd">Alt+K</span></div>
+          <div class="shortcut-item"><span>Insert <code>X</code> Period</span><span class="kbd">Ctrl+.</span></div>
+          <div class="shortcut-item"><span>Search Traffic Queue</span><span class="kbd">Ctrl+K</span></div>
+          <div class="shortcut-item"><span>Toggle Traffic Queues Panel</span><span class="kbd">Alt+Q</span></div>
+          <div class="shortcut-item"><span>Toggle Inspector Panel</span><span class="kbd">Alt+D</span></div>
+          <div class="shortcut-item"><span>Workspace Panels &amp; Layout</span><span class="kbd">Alt+L</span></div>
+          <div class="shortcut-item"><span>Monthly SAR / BPL Tally</span><span class="kbd">Alt+M</span></div>
+          <div class="shortcut-item"><span>Preferences</span><span class="kbd">Ctrl+,</span></div>
+          <div class="shortcut-item"><span>Keyboard Shortcuts</span><span class="kbd">?</span></div>
+          <div class="shortcut-item"><span>Close Active Modal</span><span class="kbd">Esc</span></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close="shortcutsModal">Close</button>
+      </div>
     </div>
   </div>
 
