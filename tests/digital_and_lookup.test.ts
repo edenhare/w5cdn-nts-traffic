@@ -26,6 +26,7 @@ import { APP_VERSION, TrafficDatabase } from "../src/main/db";
 import { buildNtsBbsSubject, pushRadiogramDigital, testBpqTelnetConnection } from "../src/main/digital";
 import { createNtsServiceLayer } from "../src/main/ipc";
 import { CallsignLookupClient } from "../src/main/lookup";
+import { startTestHttpServer } from "../src/main/testServer";
 import type { DigitalRoutingSettings, Radiogram } from "../src/shared/types";
 
 /**
@@ -372,6 +373,53 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
     svc.updateSettings({ digital: { method: "pat", pat_url: "http://127.0.0.1:8080" } });
     const patTest = await svc.testDigitalConnection();
     expect(patTest.ok).toBe(true);
+
+    // Exercise startTestHttpServer RPC and static endpoints
+    const srv = await startTestHttpServer(svc, path.resolve("src", "renderer"));
+    cleanups.push(srv.close);
+
+    const htmlResp = await fetch(`${srv.url}/`);
+    expect(htmlResp.status).toBe(200);
+    expect(await htmlResp.text()).toContain("W5CDN NTS Traffic Manager");
+    expect((await fetch(`${srv.url}/favicon.ico`)).status).toBe(200);
+    expect((await fetch(`${srv.url}/app.js`)).status).toBe(200);
+    expect((await fetch(`${srv.url}/missing.png`)).status).toBe(404);
+
+    const rpc = async (action: string, args: unknown[] = []) => {
+      const r = await fetch(`${srv.url}/api/rpc`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, args }),
+      });
+      return { status: r.status, body: (await r.json()) as { ok: boolean; result?: unknown; error?: string } };
+    };
+
+    expect((await rpc("getSettings")).body.ok).toBe(true);
+    expect((await rpc("updateSettings", [{ operator_call: "W5CDN" }])).body.ok).toBe(true);
+    expect((await rpc("openRadiogramsFolder")).body.ok).toBe(true);
+    expect((await rpc("openDataFolder")).body.ok).toBe(true);
+    expect((await rpc("importSharedFolder")).body.ok).toBe(true);
+    expect((await rpc("exportBackup")).body.ok).toBe(true);
+    expect((await rpc("checkUpdate")).body.ok).toBe(true);
+    expect((await rpc("applyUpdate")).body.ok).toBe(true);
+    expect((await rpc("listSuiteApps")).body.ok).toBe(true);
+    expect((await rpc("launchSuiteApp", ["NotInstalled"])).body.ok).toBe(true);
+    expect((await rpc("lookupCallsign", ["K5CACHE", false])).body.ok).toBe(true);
+    expect((await rpc("testQrzLogin", [{ user: "", pass: "" }])).body.ok).toBe(true);
+    expect((await rpc("testDigitalConnection", [{}])).body.ok).toBe(true);
+    expect((await rpc("getDefaultBbsSubject", [created.id])).body.ok).toBe(true);
+    expect((await rpc("listArlTexts")).body.ok).toBe(true);
+    expect((await rpc("listRadiograms", [{}])).body.ok).toBe(true);
+    expect((await rpc("getQueueCounts")).body.ok).toBe(true);
+    expect((await rpc("getRadiogram", [created.id])).body.ok).toBe(true);
+    expect((await rpc("getHandlingLog", [created.id])).body.ok).toBe(true);
+    expect((await rpc("formatRadiogramText", [created.id])).body.ok).toBe(true);
+    expect((await rpc("buildSvcDraft", [created.id, "delivered"])).body.ok).toBe(true);
+    expect((await rpc("listBooks")).body.ok).toBe(true);
+    expect((await rpc("formatBookText", [bookRes.book.id])).body.ok).toBe(true);
+    expect((await rpc("getMonthlySarStats", [created.created_at.slice(0, 7)])).body.ok).toBe(true);
+    expect((await rpc("printRadiograms", [[created.id], "1up"])).body.ok).toBe(true);
+    expect((await rpc("unknownAction")).status).toBe(400);
 
     expect(svc.deleteRadiogram(created.id)).toBe(true);
   });
