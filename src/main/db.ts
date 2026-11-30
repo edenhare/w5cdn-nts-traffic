@@ -1,3 +1,22 @@
+/**
+ * @file src/main/db.ts — In-process SQLite (sql.js) database persistence for ARRL radiograms, book messages, handling logs, and settings.
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 import fs from "node:fs";
 import path from "node:path";
 import initSqlJs, { type Database, type SqlValue } from "sql.js";
@@ -144,12 +163,20 @@ CREATE INDEX IF NOT EXISTS idx_rg_created ON radiograms(created_at);
 CREATE INDEX IF NOT EXISTS idx_log_rg ON handling_log(radiogram_id);
 `;
 
+/**
+ * Cleans body.
+ * @param raw — raw input parameter.
+ * @param maxLen — max len input parameter.
+ */
 function cleanBody(raw: string | undefined, maxLen = 4000): string {
   return (raw || "").trim().toUpperCase().slice(0, maxLen);
 }
 
 const OPERATOR_CACHE_TTL_MS = 30 * 24 * 3600 * 1000;
 
+/**
+ * Encapsulates traffic database state, persistence, and domain operations.
+ */
 export class TrafficDatabase {
   private db!: Database;
   readonly dbPath: string;
@@ -184,11 +211,17 @@ export class TrafficDatabase {
     return instance;
   }
 
+  /**
+   * Closes.
+   */
   close(): void {
     this.persist();
     this.db.close();
   }
 
+  /**
+   * Handles persist.
+   */
   private persist(): void {
     const dir = path.dirname(this.dbPath);
     fs.mkdirSync(dir, { recursive: true });
@@ -214,11 +247,17 @@ export class TrafficDatabase {
     return rows.length ? rows[0] : null;
   }
 
+  /**
+   * Handles last insert row ID.
+   */
   private lastInsertRowId(): number {
     const row = this.queryOne<{ id: number }>("SELECT last_insert_rowid() AS id");
     return Number(row?.id || 0);
   }
 
+  /**
+   * Ensures default settings.
+   */
   private ensureDefaultSettings(): void {
     const sharedConfigPath = path.join(path.dirname(this.defaultRadiogramsDir), "config.txt");
     const shared = readSharedSuitePreferences(sharedConfigPath);
@@ -264,16 +303,26 @@ export class TrafficDatabase {
     }
   }
 
+  /**
+   * Gets raw settings map.
+   */
   private getRawSettingsMap(): Record<string, string> {
     const rows = this.queryAll<{ key: string; value: string }>("SELECT key, value FROM settings");
     return Object.fromEntries(rows.map((r) => [r.key, r.value]));
   }
 
+  /**
+   * Gets secret.
+   * @param key — key input parameter.
+   */
   getSecret(key: "qrz_pass" | "dig_bpq_pass"): string {
     const row = this.queryOne<{ value: string }>("SELECT value FROM settings WHERE key = ?", [key]);
     return row?.value || "";
   }
 
+  /**
+   * Gets settings.
+   */
   getSettings(): AppSettings {
     const map = this.getRawSettingsMap();
     const nextNum = Number.parseInt(map.next_msg_number || "1", 10);
@@ -328,6 +377,11 @@ export class TrafficDatabase {
     };
   }
 
+  /**
+   * Sets setting.
+   * @param key — key input parameter.
+   * @param value — value input parameter.
+   */
   private setSetting(key: string, value: string): void {
     this.db.run(
       "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -335,6 +389,10 @@ export class TrafficDatabase {
     );
   }
 
+  /**
+   * Updates settings.
+   * @param patch — patch input parameter.
+   */
   updateSettings(patch: SettingsUpdatePatch): AppSettings {
     if (patch.operator_call !== undefined) {
       this.setSetting("operator_call", cleanUpper(patch.operator_call, 24) || "W5CDN");
@@ -456,6 +514,10 @@ export class TrafficDatabase {
     };
   }
 
+  /**
+   * Handles cache operator lookup.
+   * @param res — res input parameter.
+   */
   cacheOperatorLookup(res: CallsignLookupResult): void {
     if (!res.found || !res.callsign) return;
     this.db.run(
@@ -485,6 +547,10 @@ export class TrafficDatabase {
     this.persist();
   }
 
+  /**
+   * Handles is operator cache fresh.
+   * @param entry — entry input parameter.
+   */
   isOperatorCacheFresh(entry: OperatorCacheEntry | null): boolean {
     if (!entry || !entry.cached_at) return false;
     const ttlDays = this.getSettings().lookup_cache_ttl_days || 30;
@@ -497,6 +563,9 @@ export class TrafficDatabase {
     return this.db.export();
   }
 
+  /**
+   * Exports backup ZIP bytes asynchronously.
+   */
   async exportBackupZipBytes(): Promise<Buffer> {
     const s = this.getSettings();
     return buildSqliteBackupZip({
@@ -508,6 +577,10 @@ export class TrafficDatabase {
     });
   }
 
+  /**
+   * Handles replace from bytes asynchronously.
+   * @param bytes — bytes input parameter.
+   */
   async replaceFromBytes(bytes: Uint8Array): Promise<void> {
     const SQL = await initSqlJs();
     const candidate = new SQL.Database(bytes);
@@ -536,6 +609,9 @@ export class TrafficDatabase {
     return res;
   }
 
+  /**
+   * Creates pre update backup asynchronously.
+   */
   async createPreUpdateBackup(): Promise<string | null> {
     try {
       fs.mkdirSync(this.baseDir, { recursive: true });
@@ -589,6 +665,10 @@ export class TrafficDatabase {
     return { imported };
   }
 
+  /**
+   * Handles map radiogram.
+   * @param row — row input parameter.
+   */
   private mapRadiogram(row: Record<string, unknown>): Radiogram {
     return {
       id: Number(row.id),
@@ -630,11 +710,19 @@ export class TrafficDatabase {
     };
   }
 
+  /**
+   * Gets radiogram.
+   * @param id — ID input parameter.
+   */
   getRadiogram(id: number): Radiogram | null {
     const row = this.queryOne("SELECT * FROM radiograms WHERE id = ?", [id]);
     return row ? this.mapRadiogram(row) : null;
   }
 
+  /**
+   * Handles allocate next number.
+   * @param explicit — explicit input parameter.
+   */
   private allocateNextNumber(explicit: string | undefined): string {
     const cleaned = cleanUpper(explicit, 20);
     const settings = this.getSettings();
@@ -658,6 +746,14 @@ export class TrafficDatabase {
     return assigned;
   }
 
+  /**
+   * Handles add handling log.
+   * @param radiogramId — radiogram ID input parameter.
+   * @param action — action input parameter.
+   * @param counterparty — counterparty input parameter.
+   * @param mode — mode input parameter.
+   * @param notes — notes input parameter.
+   */
   addHandlingLog(radiogramId: number, action: string, counterparty = "", mode = "", notes = ""): void {
     this.db.run(
       "INSERT INTO handling_log (radiogram_id, action, counterparty, mode, timestamp_utc, notes) VALUES (?, ?, ?, ?, ?, ?)",
@@ -665,6 +761,10 @@ export class TrafficDatabase {
     );
   }
 
+  /**
+   * Gets handling log.
+   * @param radiogramId — radiogram ID input parameter.
+   */
   getHandlingLog(radiogramId: number): HandlingLogEntry[] {
     return this.queryAll<Record<string, unknown>>(
       "SELECT * FROM handling_log WHERE radiogram_id = ? ORDER BY id DESC",
@@ -680,6 +780,10 @@ export class TrafficDatabase {
     }));
   }
 
+  /**
+   * Creates radiogram.
+   * @param input — input input parameter.
+   */
   createRadiogram(input: RadiogramInput): Radiogram {
     const settings = this.getSettings();
     const nowIso = utcNowIso();
@@ -755,6 +859,11 @@ export class TrafficDatabase {
     return this.getRadiogram(id)!;
   }
 
+  /**
+   * Updates radiogram.
+   * @param id — ID input parameter.
+   * @param patch — patch input parameter.
+   */
   updateRadiogram(id: number, patch: RadiogramInput): Radiogram {
     const existing = this.getRadiogram(id);
     if (!existing) throw new Error(`Radiogram #${id} not found`);
@@ -835,6 +944,10 @@ export class TrafficDatabase {
     return this.getRadiogram(id)!;
   }
 
+  /**
+   * Deletes radiogram.
+   * @param id — ID input parameter.
+   */
   deleteRadiogram(id: number): boolean {
     const existing = this.getRadiogram(id);
     if (!existing) return false;
@@ -903,6 +1016,9 @@ export class TrafficDatabase {
     return { book, members };
   }
 
+  /**
+   * Lists books.
+   */
   listBooks(): RadiogramBook[] {
     const rows = this.queryAll<Record<string, unknown>>(
       `SELECT b.*,
@@ -932,12 +1048,21 @@ export class TrafficDatabase {
     }));
   }
 
+  /**
+   * Gets book members.
+   * @param bookId — book ID input parameter.
+   */
   getBookMembers(bookId: number): Radiogram[] {
     return this.queryAll("SELECT * FROM radiograms WHERE book_id = ? ORDER BY id ASC", [bookId]).map((r) =>
       this.mapRadiogram(r)
     );
   }
 
+  /**
+   * Handles matches queue.
+   * @param rg — rg input parameter.
+   * @param queue — queue input parameter.
+   */
   private matchesQueue(rg: Radiogram, queue: QueueView): boolean {
     if (queue === "all") return true;
     if (queue === "needs_action") {
@@ -959,6 +1084,12 @@ export class TrafficDatabase {
     return true;
   }
 
+  /**
+   * Lists radiograms.
+   * @param queue — queue input parameter.
+   * @param search — search input parameter.
+   * @param bookId — book ID input parameter.
+   */
   listRadiograms(queue: QueueView = "all", search = "", bookId: number | null = null): Radiogram[] {
     const all = this.queryAll("SELECT * FROM radiograms ORDER BY id DESC").map((r) => this.mapRadiogram(r));
     const q = search.trim().toLowerCase();
@@ -985,6 +1116,9 @@ export class TrafficDatabase {
     });
   }
 
+  /**
+   * Gets queue counts.
+   */
   getQueueCounts(): QueueCounts {
     const all = this.queryAll("SELECT * FROM radiograms").map((r) => this.mapRadiogram(r));
     return {
@@ -996,6 +1130,10 @@ export class TrafficDatabase {
     };
   }
 
+  /**
+   * Gets monthly SAR stats.
+   * @param month — month input parameter.
+   */
   getMonthlySarStats(month: string): MonthlySarStats {
     const rows = this.queryAll("SELECT * FROM radiograms WHERE created_at LIKE ?", [`${month}%`]).map((r) =>
       this.mapRadiogram(r)

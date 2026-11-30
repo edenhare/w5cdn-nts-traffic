@@ -1,3 +1,22 @@
+/**
+ * @file src/main/ipc.ts — Electron ipcMain handler registration and service layer for NTS radiograms, books, lookup, digital push, and updates.
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { BrowserWindow, dialog, ipcMain, shell } from "electron";
@@ -40,6 +59,9 @@ import type {
 } from "../shared/types";
 import { APP_NAME, APP_VERSION, type TrafficDatabase, UPDATE_REPO } from "./db";
 
+/**
+ * Data contract and TypeScript shape for NTS service layer.
+ */
 export interface NtsServiceLayer {
   getSettings: () => ReturnType<TrafficDatabase["getSettings"]>;
   updateSettings: (patch: SettingsUpdatePatch) => ReturnType<TrafficDatabase["updateSettings"]>;
@@ -50,7 +72,7 @@ export interface NtsServiceLayer {
   testQrzLogin: (creds?: { user?: string; pass?: string }) => Promise<{ ok: boolean; message: string }>;
   testDigitalConnection: (override?: { bpq_pass?: string }) => Promise<{ ok: boolean; message: string; transcript: string }>;
   getDefaultBbsSubject: (id: number) => string;
-  pushRadiogramDigital: (req: DigitalPushRequest) => Promise<Record<string, unknown>>;
+  pushRadiogramDigital: (req: DigitalPushRequest) => Promise<Awaited<ReturnType<typeof pushRadiogramDigital>>>;
   listArlTexts: () => typeof ARL_TEXTS;
   listRadiograms: (opts?: { queue?: QueueView; search?: string; bookId?: number | null }) => ReturnType<TrafficDatabase["listRadiograms"]>;
   getQueueCounts: () => ReturnType<TrafficDatabase["getQueueCounts"]>;
@@ -66,7 +88,7 @@ export interface NtsServiceLayer {
   formatBookText: (bookId: number) => string;
   getMonthlySarStats: (month: string) => ReturnType<TrafficDatabase["getMonthlySarStats"]>;
   checkUpdate: () => Promise<UpdateCheckResult>;
-  applyUpdate: () => Promise<Record<string, unknown>>;
+  applyUpdate: () => Promise<{ ok: boolean; message: string; [key: string]: unknown }>;
   listSuiteApps: () => SuiteAppDiscoveryResult;
   launchSuiteApp: (targetAppId: SuiteAppId) => SuiteLaunchResult;
   setSuiteDiscoveryOptions: (patch: Partial<SuiteDiscoveryOptions>) => void;
@@ -268,7 +290,7 @@ export function createNtsServiceLayer(
         }
         const mode = detectInstallMode();
         if (status.asset_url && status.checksum_url && (mode === "standalone" || mode !== "git")) {
-          return await applyStandaloneUpdate({
+          const res = await applyStandaloneUpdate({
             baseDir: db.baseDir,
             currentVersion: APP_VERSION,
             appName: APP_NAME,
@@ -279,13 +301,15 @@ export function createNtsServiceLayer(
             createPreUpdateBackupFn: () => db.createPreUpdateBackup(),
             onRestartRequested: opts?.onRestartRequested,
           });
+          return { ...res, ok: Boolean(res.ok), message: String(res.message || "") };
         }
         if (mode === "git") {
-          return await applyGitUpdate({
+          const res = await applyGitUpdate({
             currentVersion: APP_VERSION,
             appName: APP_NAME,
             createPreUpdateBackupFn: () => db.createPreUpdateBackup(),
           });
+          return { ...res, ok: Boolean(res.ok), message: String(res.message || "") };
         }
         return {
           ok: false,

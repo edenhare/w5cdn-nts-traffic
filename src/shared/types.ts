@@ -1,3 +1,22 @@
+/**
+ * @file src/shared/types.ts — Shared TypeScript interfaces, DTOs, and domain models used across main and renderer layers.
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 export type {
   BpqNtsType,
   CallsignLookupResult,
@@ -35,6 +54,9 @@ import type {
   UiFontId,
 } from "w5cdn-suite-core";
 
+/**
+ * Data contract and TypeScript shape for queue view.
+ */
 export type QueueView =
   | "needs_action"
   | "ready_relay"
@@ -42,6 +64,9 @@ export type QueueView =
   | "archive"
   | "all";
 
+/**
+ * Data contract and TypeScript shape for radiogram.
+ */
 export interface Radiogram {
   id: number;
   book_id: number | null;
@@ -81,6 +106,9 @@ export interface Radiogram {
   updated_at: string;
 }
 
+/**
+ * Data contract and TypeScript shape for radiogram input.
+ */
 export interface RadiogramInput {
   id?: number;
   book_id?: number | null;
@@ -114,6 +142,9 @@ export interface RadiogramInput {
   svc_sent_at?: string;
 }
 
+/**
+ * Data contract and TypeScript shape for book addressee input.
+ */
 export interface BookAddresseeInput {
   msg_number?: string;
   to_name: string;
@@ -124,6 +155,9 @@ export interface BookAddresseeInput {
   to_email?: string;
 }
 
+/**
+ * Data contract and TypeScript shape for book create input.
+ */
 export interface BookCreateInput {
   title: string;
   net_name?: string;
@@ -142,6 +176,9 @@ export interface BookCreateInput {
   addressees: BookAddresseeInput[];
 }
 
+/**
+ * Data contract and TypeScript shape for radiogram book.
+ */
 export interface RadiogramBook {
   id: number;
   title: string;
@@ -159,6 +196,9 @@ export interface RadiogramBook {
   relayed_count: number;
 }
 
+/**
+ * Data contract and TypeScript shape for handling log entry.
+ */
 export interface HandlingLogEntry {
   id: number;
   radiogram_id: number;
@@ -169,6 +209,9 @@ export interface HandlingLogEntry {
   notes: string;
 }
 
+/**
+ * Data contract and TypeScript shape for operator cache entry.
+ */
 export interface OperatorCacheEntry {
   callsign: string;
   name: string;
@@ -181,6 +224,9 @@ export interface OperatorCacheEntry {
   cached_at: string;
 }
 
+/**
+ * Data contract and TypeScript shape for app settings.
+ */
 export interface AppSettings {
   app_version: string;
   install_mode: string;
@@ -211,6 +257,9 @@ export interface AppSettings {
   preference_groups?: readonly SuitePreferenceGroupMeta[];
 }
 
+/**
+ * Data contract and TypeScript shape for settings update patch.
+ */
 export interface SettingsUpdatePatch {
   operator_call?: string;
   operator_name?: string;
@@ -240,6 +289,9 @@ export interface SettingsUpdatePatch {
   };
 }
 
+/**
+ * Data contract and TypeScript shape for queue counts.
+ */
 export interface QueueCounts {
   needs_action: number;
   ready_relay: number;
@@ -248,6 +300,9 @@ export interface QueueCounts {
   all: number;
 }
 
+/**
+ * Data contract and TypeScript shape for monthly SAR stats.
+ */
 export interface MonthlySarStats {
   month: string;
   originated: number;

@@ -1,3 +1,22 @@
+/**
+ * @file scripts/generate-changelog.mjs — Build, packaging, or maintenance automation script (generate-changelog.mjs).
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -5,6 +24,9 @@ import { pathToFileURL } from "node:url";
 
 const COMMIT_RE = /^(?<type>[a-z]+)(?:\((?<scope>[^)]+)\))?(?<breaking>!)?:\s*(?<desc>.+)$/;
 
+/**
+ * Formats release notes.
+ */
 export function formatReleaseNotes({ version, repo, commits, prevTag = "", releaseDate }) {
   const dateStr = releaseDate || new Date().toISOString().slice(0, 10);
   const breaking = [];
@@ -65,6 +87,10 @@ export function formatReleaseNotes({ version, repo, commits, prevTag = "", relea
   return out.join("\n");
 }
 
+/**
+ * Gets previous tag.
+ * @param toRef — to ref input parameter.
+ */
 function getPreviousTag(toRef) {
   try {
     return execFileSync("git", ["describe", "--tags", "--abbrev=0", `${toRef}^`], {
@@ -76,6 +102,11 @@ function getPreviousTag(toRef) {
   }
 }
 
+/**
+ * Reads git commits.
+ * @param fromRef — from ref input parameter.
+ * @param toRef — to ref input parameter.
+ */
 function readGitCommits(fromRef, toRef) {
   const range = fromRef ? `${fromRef}..${toRef}` : toRef;
   const raw = execFileSync("git", ["log", range, "--format=%H%x1f%s%x1f%b%x1e"], {
@@ -91,6 +122,9 @@ function readGitCommits(fromRef, toRef) {
     });
 }
 
+/**
+ * Handles main.
+ */
 function main() {
   const args = process.argv.slice(2);
   const getArg = (flag, fallback = "") => {

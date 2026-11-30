@@ -1,15 +1,43 @@
+/**
+ * @file scripts/bump-version.mjs — Build, packaging, or maintenance automation script (bump-version.mjs).
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
+/**
+ * Parses semver.
+ * @param raw — raw input parameter.
+ */
 export function parseSemver(raw) {
   const m = SEMVER_RE.exec(String(raw || "").trim());
   if (!m) throw new Error(`Invalid semantic version: ${raw}`);
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
+/**
+ * Computes next version.
+ * @param current — current input parameter.
+ * @param bump — bump input parameter.
+ */
 export function computeNextVersion(current, bump) {
   const [major, minor, patch] = parseSemver(current);
   if (bump === "major") return `${major + 1}.0.0`;
@@ -18,6 +46,10 @@ export function computeNextVersion(current, bump) {
   throw new Error(`Unsupported bump kind: ${bump}`);
 }
 
+/**
+ * Reads versions.
+ * @param rootDir — root dir input parameter.
+ */
 export function readVersions(rootDir = process.cwd()) {
   const pkgPath = path.join(rootDir, "package.json");
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
@@ -47,6 +79,10 @@ export function readVersions(rootDir = process.cwd()) {
   return found;
 }
 
+/**
+ * Checks versions consistent.
+ * @param rootDir — root dir input parameter.
+ */
 export function checkVersionsConsistent(rootDir = process.cwd()) {
   const versions = readVersions(rootDir);
   const uniq = new Set(Object.values(versions));
@@ -58,6 +94,11 @@ export function checkVersionsConsistent(rootDir = process.cwd()) {
   return ver;
 }
 
+/**
+ * Applys version.
+ * @param newVersion — new version input parameter.
+ * @param rootDir — root dir input parameter.
+ */
 export function applyVersion(newVersion, rootDir = process.cwd()) {
   const [maj, min, pat] = parseSemver(newVersion);
   const normalized = `${maj}.${min}.${pat}`;
@@ -109,6 +150,9 @@ export function applyVersion(newVersion, rootDir = process.cwd()) {
   return changed;
 }
 
+/**
+ * Handles main.
+ */
 function main() {
   const args = process.argv.slice(2);
   if (args.includes("--check")) {
