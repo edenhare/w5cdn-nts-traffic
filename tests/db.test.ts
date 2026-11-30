@@ -245,5 +245,14 @@ describe("TrafficDatabase & synced radiograms folder", () => {
 
     const zipRes = await db.restoreBackupFromBuffer(zipBytes);
     expect(zipRes.ok).toBe(true);
+
+    // Verify self-healing on corrupt SQLite database file on disk
+    const corruptDbPath = path.join(tmpDir, "corrupt_nts.db");
+    fs.writeFileSync(corruptDbPath, "CORRUPT_NON_SQLITE_BYTES");
+    const healedDb = await TrafficDatabase.open(corruptDbPath, rgDir);
+    expect(healedDb.getSettings().operator_call).toBeTruthy();
+    healedDb.close();
+    const quarantined = fs.readdirSync(tmpDir).filter((f) => f.startsWith("corrupt_nts.db.corrupt."));
+    expect(quarantined.length).toBe(1);
   });
 });

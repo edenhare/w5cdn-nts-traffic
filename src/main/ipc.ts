@@ -39,6 +39,7 @@ import {
   discoverInstalledSuiteApps,
   formatArrlBookText,
   formatArrlRadiogramText,
+  isTrustedDesktopIpcSender,
   launchInstalledSuiteApp,
   pushRadiogramDigital,
   readSharedOperatorCache,
@@ -333,10 +334,23 @@ export function registerIpcHandlers(
   onRestartRequested?: () => void
 ): NtsServiceLayer {
   const svc = createNtsServiceLayer(db, { onRestartRequested });
+  const assertTrustedSender = (e: Electron.IpcMainInvokeEvent) => {
+    const url = e?.senderFrame?.url || e?.sender?.getURL?.() || "";
+    if (url && !isTrustedDesktopIpcSender(url)) {
+      throw new Error("Untrusted IPC sender origin");
+    }
+  };
 
-  ipcMain.handle("settings:get", () => svc.getSettings());
-  ipcMain.handle("settings:update", (_e, patch: SettingsUpdatePatch) => svc.updateSettings(patch));
-  ipcMain.handle("settings:pickFolder", async (_e, title?: string) => {
+  ipcMain.handle("settings:get", (e) => {
+    assertTrustedSender(e);
+    return svc.getSettings();
+  });
+  ipcMain.handle("settings:update", (e, patch: SettingsUpdatePatch) => {
+    assertTrustedSender(e);
+    return svc.updateSettings(patch);
+  });
+  ipcMain.handle("settings:pickFolder", async (e, title?: string) => {
+    assertTrustedSender(e);
     const win = getMainWindow();
     const opts: Electron.OpenDialogOptions = {
       title: title || "Select Folder",

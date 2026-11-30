@@ -19,8 +19,14 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { app, BrowserWindow, Menu, shell } from "electron";
-import { loadSuiteWindowState, sanitizeHttpUrl, saveSuiteWindowState } from "w5cdn-suite-core";
+import { app, BrowserWindow, Menu, session, shell } from "electron";
+import {
+  SUITE_DESKTOP_CSP,
+  appendSuiteDiagnosticLog,
+  loadSuiteWindowState,
+  sanitizeHttpUrl,
+  saveSuiteWindowState,
+} from "w5cdn-suite-core";
 import { TrafficDatabase } from "./db";
 import { registerIpcHandlers } from "./ipc";
 import { loadConfigFile, resolveSuitePaths } from "./suitePaths";
@@ -58,6 +64,36 @@ async function createWindow(): Promise<void> {
   fs.mkdirSync(paths.appDataDir, { recursive: true });
   fs.mkdirSync(paths.sharedRadiogramsDir, { recursive: true });
   fs.mkdirSync(paths.sharedOutboxDir, { recursive: true });
+
+  process.on("uncaughtException", (err) => {
+    appendSuiteDiagnosticLog({
+      baseDir: paths.appDataDir,
+      level: "ERROR",
+      event: "UNCAUGHT_EXCEPTION",
+      detail: err,
+    });
+  });
+  process.on("unhandledRejection", (reason) => {
+    appendSuiteDiagnosticLog({
+      baseDir: paths.appDataDir,
+      level: "ERROR",
+      event: "UNHANDLED_REJECTION",
+      detail: reason,
+    });
+  });
+
+  // Explicitly deny unexpected hardware/notification permission requests
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false);
+  });
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        "Content-Security-Policy": [SUITE_DESKTOP_CSP],
+      },
+    });
+  });
 
   // Load app-local overrides first, then shared W5CDN suite config fallback
   loadConfigFile(path.join(paths.appDataDir, "config.txt"));
@@ -118,8 +154,9 @@ async function createWindow(): Promise<void> {
     }
   });
 
-  mainWindow.on("close", () => {
-    if (!mainWindow || isSmoke) return;
+  let boundsSaveTimer: NodeJS.Timeout | null = null;
+  const persistWindowBounds = () => {
+    if (!mainWindow || isSmoke || mainWindow.isDestroyed()) return;
     const isMaximized = mainWindow.isMaximized();
     const bounds = isMaximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
     saveSuiteWindowState(paths.appDataDir, {
@@ -128,6 +165,25 @@ async function createWindow(): Promise<void> {
       x: bounds.x,
       y: bounds.y,
       isMaximized,
+    });
+  };
+  const schedulePersistWindowBounds = () => {
+    if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+    boundsSaveTimer = setTimeout(persistWindowBounds, 300);
+  };
+  mainWindow.on("resize", schedulePersistWindowBounds);
+  mainWindow.on("move", schedulePersistWindowBounds);
+  mainWindow.on("close", () => {
+    if (boundsSaveTimer) clearTimeout(boundsSaveTimer);
+    persistWindowBounds();
+  });
+
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    appendSuiteDiagnosticLog({
+      baseDir: paths.appDataDir,
+      level: "ERROR",
+      event: "RENDER_PROCESS_GONE",
+      detail: details,
     });
   });
 
@@ -178,6 +234,13 @@ async function createWindow(): Promise<void> {
 }
 
 app.whenReady().then(createWindow);
+
+app.on("before-quit", () => {
+  if (trafficDb) {
+    trafficDb.close();
+    trafficDb = null;
+  }
+});
 
 app.on("window-all-closed", () => {
   if (trafficDb) {
