@@ -1,13 +1,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, Menu, shell } from "electron";
-import { sanitizeHttpUrl } from "w5cdn-suite-core";
+import { loadSuiteWindowState, sanitizeHttpUrl, saveSuiteWindowState } from "w5cdn-suite-core";
 import { TrafficDatabase } from "./db";
 import { registerIpcHandlers } from "./ipc";
 import { loadConfigFile, resolveSuitePaths } from "./suitePaths";
 
 let mainWindow: BrowserWindow | null = null;
 let trafficDb: TrafficDatabase | null = null;
+const isSmoke = process.env.NTS_TRAFFIC_SMOKE_TEST === "1";
+
+if (!isSmoke) {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  } else {
+    app.on("second-instance", () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+      }
+    });
+  }
+}
 
 if (app.isPackaged && !process.env.NTS_TRAFFIC_DATA_DIR) {
   const initialPaths = resolveSuitePaths(app.getPath("appData"));
@@ -36,10 +51,12 @@ async function createWindow(): Promise<void> {
   );
 
   const iconPath = path.join(__dirname, "..", "renderer", process.platform === "win32" ? "icon.ico" : "icon.png");
+  const winState = loadSuiteWindowState(paths.appDataDir, { width: 1400, height: 900 });
 
   mainWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
+    width: winState.width,
+    height: winState.height,
+    ...(typeof winState.x === "number" && typeof winState.y === "number" ? { x: winState.x, y: winState.y } : {}),
     minWidth: 1024,
     minHeight: 680,
     show: !isSmoke,
@@ -54,6 +71,10 @@ async function createWindow(): Promise<void> {
     },
   });
 
+  if (!isSmoke && winState.isMaximized) {
+    mainWindow.maximize();
+  }
+
   mainWindow.setMenuBarVisibility(false);
 
   // Open safe external http/https links in default OS browser
@@ -63,6 +84,29 @@ async function createWindow(): Promise<void> {
       void shell.openExternal(safe);
     }
     return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!url.startsWith("file://")) {
+      event.preventDefault();
+      const safe = sanitizeHttpUrl(url);
+      if (safe) {
+        void shell.openExternal(safe);
+      }
+    }
+  });
+
+  mainWindow.on("close", () => {
+    if (!mainWindow || isSmoke) return;
+    const isMaximized = mainWindow.isMaximized();
+    const bounds = isMaximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+    saveSuiteWindowState(paths.appDataDir, {
+      width: bounds.width,
+      height: bounds.height,
+      x: bounds.x,
+      y: bounds.y,
+      isMaximized,
+    });
   });
 
   // Enable right-click native OS spellcheck suggestions on editable fields
