@@ -183,6 +183,7 @@ export class TrafficDatabase {
   readonly baseDir: string;
   private readonly defaultRadiogramsDir: string;
   private readonly defaultOutboxDir: string;
+  private batchDepth = 0;
 
   private constructor(dbPath: string, defaultRadiogramsDir: string, defaultOutboxDir?: string) {
     this.dbPath = dbPath;
@@ -199,8 +200,25 @@ export class TrafficDatabase {
     const instance = new TrafficDatabase(dbPath, defaultRadiogramsDir, defaultOutboxDir);
     const SQL = await initSqlJs();
     if (fs.existsSync(dbPath)) {
-      const bytes = fs.readFileSync(dbPath);
-      instance.db = new SQL.Database(bytes);
+      try {
+        const bytes = fs.readFileSync(dbPath);
+        if (bytes.length < 16 || bytes.subarray(0, 15).toString("latin1") !== "SQLite format 3") {
+          throw new Error("Invalid SQLite file header");
+        }
+        instance.db = new SQL.Database(bytes);
+        const chk = instance.queryOne<{ integrity_check?: string }>("PRAGMA integrity_check;");
+        if (chk && chk.integrity_check && String(chk.integrity_check).toLowerCase() !== "ok") {
+          throw new Error(`SQLite integrity_check failed: ${chk.integrity_check}`);
+        }
+      } catch {
+        const corruptPath = `${dbPath}.corrupt.${Date.now()}.bak`;
+        try {
+          fs.renameSync(dbPath, corruptPath);
+        } catch {
+          // ignore
+        }
+        instance.db = new SQL.Database();
+      }
     } else {
       instance.db = new SQL.Database();
     }
@@ -215,6 +233,7 @@ export class TrafficDatabase {
    * Closes.
    */
   close(): void {
+    this.batchDepth = 0;
     this.persist();
     this.db.close();
   }
@@ -223,12 +242,36 @@ export class TrafficDatabase {
    * Handles persist.
    */
   private persist(): void {
+    if (this.batchDepth > 0) return;
     const dir = path.dirname(this.dbPath);
     fs.mkdirSync(dir, { recursive: true });
     const tmpPath = `${this.dbPath}.tmp`;
     const data = this.db.export();
     fs.writeFileSync(tmpPath, Buffer.from(data));
     fs.renameSync(tmpPath, this.dbPath);
+    if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(this.dbPath, 0o600);
+      } catch {
+        // ignore on non-POSIX mounts
+      }
+    }
+  }
+
+  /**
+   * Coalesces disk persistence across a multi-row batch operation into a single atomic flush at the end.
+   * @param fn — synchronous batch callback.
+   */
+  private runInPersistBatch<T>(fn: () => T): T {
+    this.batchDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this.batchDepth = Math.max(0, this.batchDepth - 1);
+      if (this.batchDepth === 0) {
+        this.persist();
+      }
+    }
   }
 
   private queryAll<T extends Record<string, unknown>>(sql: string, params: SqlValue[] = []): T[] {
@@ -640,28 +683,30 @@ export class TrafficDatabase {
     );
 
     let imported = 0;
-    for (const entry of fs.readdirSync(targetDir, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".txt")) continue;
-      const fullPath = path.resolve(targetDir, entry.name);
-      if (knownPaths.has(fullPath)) continue;
+    this.runInPersistBatch(() => {
+      for (const entry of fs.readdirSync(targetDir, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".txt")) continue;
+        const fullPath = path.resolve(targetDir, entry.name);
+        if (knownPaths.has(fullPath)) continue;
 
-      let text = "";
-      try {
-        text = fs.readFileSync(fullPath, "utf-8");
-      } catch {
-        continue;
+        let text = "";
+        try {
+          text = fs.readFileSync(fullPath, "utf-8");
+        } catch {
+          continue;
+        }
+        const parsed = parseArrlRadiogramFileText(text, fullPath);
+        if (!parsed || !parsed.msg_number) continue;
+
+        const dedupKey = `${parsed.msg_number}|${parsed.station_of_origin || ""}|${parsed.date_filed || ""}`;
+        if (knownKeys.has(dedupKey)) continue;
+
+        const created = this.createRadiogram(parsed);
+        knownPaths.add(path.resolve(created.file_path));
+        knownKeys.add(dedupKey);
+        imported += 1;
       }
-      const parsed = parseArrlRadiogramFileText(text, fullPath);
-      if (!parsed || !parsed.msg_number) continue;
-
-      const dedupKey = `${parsed.msg_number}|${parsed.station_of_origin || ""}|${parsed.date_filed || ""}`;
-      if (knownKeys.has(dedupKey)) continue;
-
-      const created = this.createRadiogram(parsed);
-      knownPaths.add(path.resolve(created.file_path));
-      knownKeys.add(dedupKey);
-      imported += 1;
-    }
+    });
     return { imported };
   }
 
@@ -984,33 +1029,35 @@ export class TrafficDatabase {
 
     let nextExplicit = input.start_number && input.start_number > 0 ? Math.floor(input.start_number) : null;
     const members: Radiogram[] = [];
-    for (const addr of input.addressees) {
-      const explicitNum = addr.msg_number || (nextExplicit !== null ? String(nextExplicit++) : undefined);
-      const rg = this.createRadiogram({
-        book_id: bookId,
-        net_name: input.net_name,
-        msg_number: explicitNum,
-        precedence: prec,
-        hx,
-        station_of_origin: origin,
-        place_of_origin: place,
-        time_filed: timeFiled,
-        date_filed: dateFiled,
-        to_name: addr.to_name,
-        to_callsign: addr.to_callsign,
-        to_address: addr.to_address,
-        to_city_state_zip: addr.to_city_state_zip,
-        to_phone: addr.to_phone,
-        to_email: addr.to_email,
-        message_text: body,
-        signature: sig,
-        direction: input.direction || (input.received_from ? "INBOUND" : "ORIGINATED"),
-        status: "LISTED",
-        received_from: input.received_from,
-        received_at: input.received_at,
-      });
-      members.push(rg);
-    }
+    this.runInPersistBatch(() => {
+      for (const addr of input.addressees) {
+        const explicitNum = addr.msg_number || (nextExplicit !== null ? String(nextExplicit++) : undefined);
+        const rg = this.createRadiogram({
+          book_id: bookId,
+          net_name: input.net_name,
+          msg_number: explicitNum,
+          precedence: prec,
+          hx,
+          station_of_origin: origin,
+          place_of_origin: place,
+          time_filed: timeFiled,
+          date_filed: dateFiled,
+          to_name: addr.to_name,
+          to_callsign: addr.to_callsign,
+          to_address: addr.to_address,
+          to_city_state_zip: addr.to_city_state_zip,
+          to_phone: addr.to_phone,
+          to_email: addr.to_email,
+          message_text: body,
+          signature: sig,
+          direction: input.direction || (input.received_from ? "INBOUND" : "ORIGINATED"),
+          status: "LISTED",
+          received_from: input.received_from,
+          received_at: input.received_at,
+        });
+        members.push(rg);
+      }
+    });
 
     const book = this.listBooks().find((b) => b.id === bookId)!;
     return { book, members };
