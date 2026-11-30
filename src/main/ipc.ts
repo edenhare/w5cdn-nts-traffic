@@ -25,6 +25,7 @@ import {
   readSharedOperatorCache,
   registerInstalledSuiteApp,
   safeUpdateErrorMessage,
+  sanitizeHttpUrl,
   testBpqTelnetConnection,
   writeSharedOperatorCache,
 } from "w5cdn-suite-core";
@@ -155,7 +156,9 @@ export function createNtsServiceLayer(
       const res = await lookupClient.lookup(clean, s.qrz_user, db.getSecret("qrz_pass"), fetchImpl);
       if (res.found) {
         db.cacheOperatorLookup(res);
-        writeSharedOperatorCache(path.dirname(s.radiograms_dir || db.baseDir), res);
+        writeSharedOperatorCache(path.dirname(s.radiograms_dir || db.baseDir), res, {
+          ttlDays: s.lookup_cache_ttl_days || 30,
+        });
       }
       return res;
     },
@@ -173,11 +176,12 @@ export function createNtsServiceLayer(
         return { ok: true, message: `Outbox folder ready: ${target}`, transcript: "" };
       }
       if (s.digital.method === "pat") {
-        if (!s.digital.pat_url) {
-          return { ok: false, message: "Enter your Pat Web UI URL first.", transcript: "" };
+        const safePatUrl = sanitizeHttpUrl(s.digital.pat_url, "http");
+        if (!safePatUrl) {
+          return { ok: false, message: "Enter a valid HTTP/HTTPS Pat Web UI URL first.", transcript: "" };
         }
         try {
-          const resp = await fetchImpl(s.digital.pat_url);
+          const resp = await fetchImpl(safePatUrl);
           return {
             ok: resp.ok,
             message: resp.ok ? `Pat Web UI reachable (${resp.status}).` : `Pat Web UI returned HTTP ${resp.status}.`,
