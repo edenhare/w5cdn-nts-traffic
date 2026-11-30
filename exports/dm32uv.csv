@@ -1,0 +1,36 @@
+No.,Channel Name,Channel Type,RX Frequency[MHz],TX Frequency[MHz],Power,Band Width,Scan List,TX Admit,Emergency System,Squelch Level,APRS Report Type,Forbid TX,APRS Receive,Forbid Talkaround,Auto Scan,Lone Work,Emergency Indicator,Emergency ACK,Analog APRS PTT Mode,Digital APRS PTT Mode,TX Contact,RX Group List,Color Code,Time Slot,Encryption,Encryption ID,APRS Report Channel,Direct Dual Mode,Private Confirm,Short Data Confirm,DMR ID,CTC/DCS Decode,CTC/DCS Encode,Scramble,RX Squelch Mode,Signaling Type,PTT ID,VOX Function,PTT ID Display
+1,2m CALL,Analog,146.52000,146.52000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+2,70cm CALL,Analog,446.00000,446.00000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+3,Tyler 6.94,Analog,146.94000,146.34000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,136.5,None,Carrier/CTC,None,OFF,0,0
+4,Tyler 4.85,Digital,444.85000,449.85000,High,25KHz,None,Always,None,3,Digital,0,1,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+5,Tyler 2.20,Analog,442.20000,447.20000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,136.5,None,Carrier/CTC,None,OFF,0,0
+6,Lindale 7.08,Analog,147.08000,147.68000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,136.5,None,Carrier/CTC,None,OFF,0,0
+7,Tyler 5.43,Analog,145.43000,144.83000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,136.5,None,Carrier/CTC,None,OFF,0,0
+8,Kilgore 3.40,Digital,443.40000,448.40000,High,25KHz,None,Always,None,3,Digital,0,1,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+9,Kilgore 6.68,Analog,146.68000,146.08000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+10,Longview 6.74,Analog,146.74000,146.14000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+11,Longview 7.34,Analog,147.34000,147.94000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+12,Longview 2.85,Digital,442.85000,447.85000,High,25KHz,None,Always,None,3,Digital,0,1,0,0,0,0,0,0,0,None,None,2,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+13,Longview 4.35,Analog,444.35000,449.35000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+14,Marshall 7.12,Analog,147.12000,147.72000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+15,Marshall 4.40,Analog,444.40000,449.40000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+16,Waskom 7.24,Analog,147.24000,147.84000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,107.2,None,Carrier/CTC,None,OFF,0,0
+17,Greenwood 7.18,Analog,147.18000,147.78000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,186.2,None,Carrier/CTC,None,OFF,0,0
+18,Shreveport 3.20,Analog,443.20000,448.20000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,186.2,None,Carrier/CTC,None,OFF,0,0
+19,Shreveport 4.10,Digital,444.10000,449.10000,High,25KHz,None,Always,None,3,Digital,0,1,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+20,Shreveport 6.82,Analog,146.82000,146.22000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,186.2,None,Carrier/CTC,None,OFF,0,0
+21,Shreveport 6.64,Analog,146.64000,146.04000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,186.2,None,Carrier/CTC,None,OFF,0,0
+22,Bossier Cit 7.39,Analog,147.39000,147.99000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,186.2,None,Carrier/CTC,None,OFF,0,0
+23,Bossier Cit 4.75,Digital,444.75000,449.75000,High,25KHz,None,Always,None,3,Digital,0,1,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+24,Haughton 5.15,Analog,145.15000,144.55000,High,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,186.2,None,Carrier/CTC,None,OFF,0,0
+25,Tyler NWR 2.47,Analog,162.47500,162.47500,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+26,Longview NW 2.40,Analog,162.40000,162.40000,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+27,Shreveport 2.40,Analog,162.40000,162.40000,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+28,Minden NWR 2.53,Analog,162.52500,162.52500,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+29,WX 1,Analog,162.55000,162.55000,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+30,WX 2,Analog,162.40000,162.40000,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+31,WX 3,Analog,162.47500,162.47500,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+32,WX 4,Analog,162.42500,162.42500,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+33,WX 5,Analog,162.45000,162.45000,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+34,WX 6,Analog,162.50000,162.50000,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0
+35,WX 7,Analog,162.52500,162.52500,Low,25KHz,None,Allow TX,None,3,Off,0,0,0,0,0,0,0,0,0,None,None,1,Slot 1,0,None,1,0,0,0,None,None,None,None,Carrier/CTC,None,OFF,0,0

@@ -1,5 +1,5 @@
 /**
- * @file vitest.config.mjs — Vitest test runner and V8 code coverage configuration.
+ * @file vitest.config.mjs — Vitest test runner and V8 code coverage configuration (>= 90% lines threshold).
  * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
  * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
  * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
