@@ -1,0 +1,70 @@
+<mxfile host="app.diagrams.net" modified="2026-11-30T02:00:00.000Z" agent="W5CDN-Architecture-Generator" version="24.7.0" type="device">
+  <diagram id="w5cdn-nts-traffic-arch" name="W5CDN NTS Traffic Manager Architecture">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="820" background="#060a12" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="title_banner" value="W5CDN NTS Traffic Manager (v0.2.0) — System Architecture &amp; Suite Data Flows — Context-Isolated Electron IPC • ARRL Radiogram &amp; Book Studio • 2-Way Shared Folder Sync with Net Logger" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;strokeColor=#38bdf8;fontColor=#f8fafc;fontSize=15;fontStyle=1;align=left;spacingLeft=16;" vertex="1" parent="1"><mxGeometry x="20" y="15" width="1240" height="46" as="geometry"/></mxCell>
+        <mxCell id="c_renderer" value="Sandboxed Chromium Renderer Process (src/renderer/index.html, styles.css, app.js)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;arcSize=6;fillColor=#064e3b;strokeColor=#10b981;fontColor=#e2e8f0;startSize=30;fontSize=12;fontStyle=1;swimlaneFillColor=#071418;" vertex="1" parent="1"><mxGeometry x="20" y="78" width="1240" height="175" as="geometry"/></mxCell>
+        <mxCell id="c_main" value="Electron Main Process (src/main/main.ts, preload.ts, ipc.ts, db.ts + w5cdn-suite-core v0.6.0)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;arcSize=6;fillColor=#1e293b;strokeColor=#38bdf8;fontColor=#e2e8f0;startSize=30;fontSize=12;fontStyle=1;swimlaneFillColor=#0b1120;" vertex="1" parent="1"><mxGeometry x="20" y="285" width="1240" height="280" as="geometry"/></mxCell>
+        <mxCell id="c_storage" value="Local &amp; Shared W5CDN Suite Storage (%APPDATA%/W5CDN/)" style="swimlane;whiteSpace=wrap;html=1;rounded=1;arcSize=6;fillColor=#3b2306;strokeColor=#f59e0b;fontColor=#e2e8f0;startSize=30;fontSize=12;fontStyle=1;swimlaneFillColor=#120e07;" vertex="1" parent="1"><mxGeometry x="20" y="600" width="760" height="200" as="geometry"/></mxCell>
+        <mxCell id="c_peers" value="Sibling W5CDN Apps &amp; External Radio Networks" style="swimlane;whiteSpace=wrap;html=1;rounded=1;arcSize=6;fillColor=#2e1065;strokeColor=#a855f7;fontColor=#e2e8f0;startSize=30;fontSize=12;fontStyle=1;swimlaneFillColor=#11091f;" vertex="1" parent="1"><mxGeometry x="800" y="600" width="460" height="200" as="geometry"/></mxCell>
+        <mxCell id="ui_queues" value="4-Zone Dockable Traffic Queues
+Needs Action • Ready for Relay
+Follow-Up (HXC/D/B) • Books • Archive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f2922;strokeColor=#10b981;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="122" width="280" height="108" as="geometry"/></mxCell>
+        <mxCell id="ui_composer" value="ARRL Radiogram &amp; Book Composer
+Live ARL Check Counter • Quick HX Chips
+ARL ONE–SEVENTY Picker • Save &amp; Add Another" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f2922;strokeColor=#10b981;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="345" y="122" width="295" height="108" as="geometry"/></mxCell>
+        <mxCell id="ui_detail" value="Detail Inspector, SVC &amp; SAR/BPL
+Handling Audit Log • 1-Click SVC Drafts
+1-Up / 2-Up Print • Monthly SAR/BPL Tally" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f2922;strokeColor=#10b981;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="665" y="122" width="285" height="108" as="geometry"/></mxCell>
+        <mxCell id="ui_top" value="Top Bar Switcher &amp; Preferences
+#suiteAppSwitcher (Net Logger / RadioPlanner)
+9 Cockpit Themes • Scrollable 4-Group Prefs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f2922;strokeColor=#10b981;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="975" y="122" width="265" height="108" as="geometry"/></mxCell>
+        <mxCell id="m_preload" value="ContextBridge Preload &amp; Window Lifecycle
+window.ntsApi (ipcRenderer.invoke)
+Single-Instance Lock • Window Bounds State" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#172554;strokeColor=#38bdf8;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="332" width="375" height="95" as="geometry"/></mxCell>
+        <mxCell id="m_ipc" value="NtsServiceLayer &amp; IPC Router (src/main/ipc.ts)
+rg:* • book:* • lookup:* • digital:* • settings:*
+suite:listApps / launchApp • update:check / apply" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#172554;strokeColor=#38bdf8;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="445" y="332" width="390" height="95" as="geometry"/></mxCell>
+        <mxCell id="m_core" value="w5cdn-suite-core Engine (v0.6.0)
+arrl.ts • digital.ts • lookup.ts • backup.ts
+updater.ts • suiteLauncher.ts • suitePreferences.ts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f2922;strokeColor=#10b981;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="865" y="332" width="375" height="95" as="geometry"/></mxCell>
+        <mxCell id="m_db" value="TrafficDatabase (src/main/db.ts — SQLite / sql.js)
+Tables: settings, operators, radiograms, radiogram_books, handling_log
+Atomic .tmp -&gt; .db Persistence • Two-Way Shared Radiogram Folder Importer/Exporter" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e293b;strokeColor=#38bdf8;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="450" width="795" height="92" as="geometry"/></mxCell>
+        <mxCell id="m_print" value="Native Print &amp; Digital Delivery
+Hidden BrowserWindow 1-Up/2-Up Print
+LinBPQ Telnet (SP/ST/RMS:) • Pat • Outbox" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1e293b;strokeColor=#38bdf8;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="865" y="450" width="375" height="92" as="geometry"/></mxCell>
+        <mxCell id="st_db" value="W5CDN/NTS/nts_traffic.db
+Private SQLite DB + window-state.json
++ nts_traffic.pre_update.bak" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#271a07;strokeColor=#f59e0b;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="642" width="230" height="72" as="geometry"/></mxCell>
+        <mxCell id="st_rg" value="W5CDN/shared/radiograms/*.txt
+Live Shared ARRL Radiogram Pool
+Auto-Synced every N sec with Net Logger" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#271a07;strokeColor=#f59e0b;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="285" y="642" width="240" height="72" as="geometry"/></mxCell>
+        <mxCell id="st_cfg" value="W5CDN/shared/config.txt &amp; caches
+Shared Station Profile + operators-cache.json
++ installed-apps.json + outbox/*.txt" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#271a07;strokeColor=#f59e0b;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="540" y="642" width="225" height="72" as="geometry"/></mxCell>
+        <mxCell id="st_zip" value="Portable Backup Archives (w5cdn_nts_traffic_backup_YYYY-MM-DD.zip)
+Bundles nts_traffic.db + backup_meta.json + radiograms/*.txt (Zip-Slip &amp; Zip-Bomb Hardened)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#271a07;strokeColor=#f59e0b;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="40" y="728" width="725" height="54" as="geometry"/></mxCell>
+        <mxCell id="pr_apps" value="W5CDN Net Logger &amp; RadioPlanner
+Launched via #suiteAppSwitcher
+Shares radiograms/, config.txt &amp; operator cache" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#24123b;strokeColor=#a855f7;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="820" y="642" width="420" height="72" as="geometry"/></mxCell>
+        <mxCell id="pr_net" value="LinBPQ Packet BBS, Winlink, QRZ &amp; GitHub Releases
+Telnet SP/ST/RMS: • QRZ XML / Callook • SHA-256 Verified Installers" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#24123b;strokeColor=#a855f7;fontColor=#f8fafc;fontSize=11;fontStyle=1;" vertex="1" parent="1"><mxGeometry x="820" y="728" width="420" height="54" as="geometry"/></mxCell>
+        <mxCell id="edge_0" value="window.ntsApi.*" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#10b981;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="ui_queues" target="m_preload"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_1" value="rg:create / book:create" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#10b981;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="ui_composer" target="m_ipc"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_2" value="SVC / SAR / Print" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#10b981;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="ui_detail" target="m_ipc"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_3" value="Suite Switcher &amp; Prefs" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#10b981;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="ui_top" target="m_core"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#38bdf8;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_preload" target="m_ipc"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#38bdf8;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_ipc" target="m_core"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_6" value="SQL Queries" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#38bdf8;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_ipc" target="m_db"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_7" value="Print &amp; Telnet" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#38bdf8;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;" edge="1" parent="1" source="m_core" target="m_print"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_8" value="Atomic .db Write" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f59e0b;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_db" target="st_db"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_9" value="2-Way .txt Sync" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f59e0b;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_db" target="st_rg"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_10" value="Shared Config &amp; Cache" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#f59e0b;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_db" target="st_cfg"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="edge_11" value="Cross-App &amp; Telnet/HTTPS" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#a855f7;strokeWidth=2;fontColor=#e2e8f0;fontSize=10;labelBackgroundColor=#0f172a;startArrow=block;startFill=1;" edge="1" parent="1" source="m_print" target="pr_apps"><mxGeometry relative="1" as="geometry"/></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
