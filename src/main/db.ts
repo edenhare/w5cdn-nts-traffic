@@ -46,7 +46,7 @@ import type {
   SettingsUpdatePatch,
 } from "../shared/types";
 
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 export const APP_NAME = "W5CDN NTS Traffic Manager";
 export const UPDATE_REPO = "edenhare/w5cdn-nts-traffic";
 

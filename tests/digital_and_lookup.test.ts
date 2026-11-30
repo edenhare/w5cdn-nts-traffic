@@ -3,7 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { TrafficDatabase } from "../src/main/db";
+import { APP_VERSION, TrafficDatabase } from "../src/main/db";
 import { buildNtsBbsSubject, pushRadiogramDigital, testBpqTelnetConnection } from "../src/main/digital";
 import { createNtsServiceLayer } from "../src/main/ipc";
 import { CallsignLookupClient } from "../src/main/lookup";
@@ -268,9 +268,9 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
       if (u.endsWith("/releases/latest")) {
         return new Response(
           JSON.stringify({
-            tag_name: "v0.1.0",
-            name: "v0.1.0",
-            html_url: "https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v0.1.0",
+            tag_name: `v${APP_VERSION}`,
+            name: `v${APP_VERSION}`,
+            html_url: `https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v${APP_VERSION}`,
             assets: [],
           }),
           { status: 200 }
