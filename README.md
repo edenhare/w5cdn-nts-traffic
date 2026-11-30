@@ -82,3 +82,7 @@ npm run package:linux # Output: release/W5CDN NTS Traffic Manager-<ver>.AppImage
 1. Run **GitHub Actions → Prepare Release PR** (`patch`, `minor`, `major`, or explicit `X.Y.Z`).
 2. Review and merge the generated `release/vX.Y.Z` PR into `main`.
 3. **Publish Release** automatically tags `main`, builds & smoke-tests the Windows `.exe` installer and Linux `.AppImage`, generates `CHANGELOG.md` and `SHA256SUMS.txt`, and publishes the GitHub Release.
+
+## Manual UI & Release QA
+
+- Follow [docs/MANUAL_UI_TEST_PLAN.md](docs/MANUAL_UI_TEST_PLAN.md) before cutting releases, and keep it updated whenever UI features or cross-app workflows change.
