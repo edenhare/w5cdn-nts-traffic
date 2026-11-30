@@ -86,3 +86,10 @@ npm run package:linux # Output: release/W5CDN NTS Traffic Manager-<ver>.AppImage
 ## Manual UI & Release QA
 
 - Follow [docs/MANUAL_UI_TEST_PLAN.md](docs/MANUAL_UI_TEST_PLAN.md) before cutting releases, and keep it updated whenever UI features or cross-app workflows change.
+
+## Architecture, Editable draw.io Diagram & Operator Guide
+
+- **System Architecture & Cross-App Data Flows:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Editable draw.io Diagram & PNG:** [docs/architecture.drawio](docs/architecture.drawio) • [docs/architecture.png](docs/architecture.png)
+- **Operator User Guide ("How Do I ..."):** [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
+- **Manual UI & Release QA Plan:** [docs/MANUAL_UI_TEST_PLAN.md](docs/MANUAL_UI_TEST_PLAN.md)
