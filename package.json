@@ -1,6 +1,6 @@
 {
   "name": "w5cdn-nts-traffic",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Standalone ARRL NTS Radiogram & Traffic Manager desktop app (Electron + TypeScript + SQLite)",
   "author": "W5CDN / Eden Hare",
   "main": "dist/main/main.js",
