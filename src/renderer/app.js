@@ -1,3 +1,22 @@
+/**
+ * @file src/renderer/app.js — Cockpit UI renderer controller managing the 5-zone dockable workspace, modals, tables, and live telemetry.
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 /* global window */
 function createHttpRpcBridge() {
   const rpc = async (action, ...args) => {
@@ -101,6 +120,10 @@ const ARL_NUM_WORDS = new Set([
   "EIGHTEEN", "NINETEEN", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY",
 ]);
 
+/**
+ * Escapes special HTML characters (`&`, `<`, `>`, `"`) for safe DOM interpolation.
+ * @param raw — raw input parameter.
+ */
 function escHtml(raw) {
   return String(raw || "")
     .replace(/&/g, "&amp;")
@@ -109,17 +132,27 @@ function escHtml(raw) {
     .replace(/"/g, "&quot;");
 }
 
+/**
+ * Handles now UTC compact.
+ */
 function nowUtcCompact() {
   const d = new Date();
   return `${String(d.getUTCHours()).padStart(2, "0")}${String(d.getUTCMinutes()).padStart(2, "0")}Z`;
 }
 
+/**
+ * Handles now UTC date short.
+ */
 function nowUtcDateShort() {
   const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   const d = new Date();
   return `${months[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
+/**
+ * Computes check local.
+ * @param text — text input parameter.
+ */
 function computeCheckLocal(text) {
   const tokens = (text || "").trim().split(/\s+/).filter(Boolean);
   const upper = tokens.map((t) => t.toUpperCase());
@@ -129,6 +162,10 @@ function computeCheckLocal(text) {
   return { count: tokens.length, label: isArl && tokens.length ? `ARL ${tokens.length}` : String(tokens.length) };
 }
 
+/**
+ * Applys appearance.
+ * @param s — s input parameter.
+ */
 function applyAppearance(s) {
   const root = document.documentElement;
   root.dataset.theme = s.theme || "shack-dark";
@@ -139,6 +176,10 @@ function applyAppearance(s) {
 }
 
 let toastTimer = null;
+/**
+ * Shows toast.
+ * @param msg — msg input parameter.
+ */
 function showToast(msg) {
   const el = $("toast");
   el.textContent = msg;
@@ -147,6 +188,9 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
 }
 
+/**
+ * Updates clock.
+ */
 function updateClock() {
   const d = new Date();
   $("utcClock").textContent = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}:${String(d.getUTCSeconds()).padStart(2, "0")}Z`;
@@ -154,6 +198,10 @@ function updateClock() {
   $("clockLocal").textContent = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
 }
 
+/**
+ * Applys panel layout.
+ * @param layoutInput — layout input input parameter.
+ */
 function applyPanelLayout(layoutInput) {
   const layout = {
     queues: { ...DEFAULT_PANEL_LAYOUT.queues, ...(layoutInput?.queues || {}) },
@@ -221,10 +269,16 @@ function applyPanelLayout(layoutInput) {
   });
 }
 
+/**
+ * Handles persist panel layout asynchronously.
+ */
 async function persistPanelLayout() {
   state.settings = await api.updateSettings({ panel_layout: state.panelLayout });
 }
 
+/**
+ * Refreshs suite app switcher asynchronously.
+ */
 async function refreshSuiteAppSwitcher() {
   const switcher = $("suiteAppSwitcher");
   if (!switcher || typeof api.listSuiteApps !== "function") return;
@@ -258,6 +312,9 @@ async function refreshSuiteAppSwitcher() {
   }
 }
 
+/**
+ * Inits dock resizers.
+ */
 function initDockResizers() {
   const stage = $("dockStage");
   if (!stage) return;
@@ -310,6 +367,9 @@ function initDockResizers() {
   });
 }
 
+/**
+ * Updates topbar telemetry.
+ */
 function updateTopbarTelemetry() {
   const s = state.settings;
   if (!s) return;
@@ -344,6 +404,10 @@ function updateTopbarTelemetry() {
   $("railBookBadge").textContent = String(state.books.length);
 }
 
+/**
+ * Handles alert badges for.
+ * @param rg — rg input parameter.
+ */
 function alertBadgesFor(rg) {
   const badges = [];
   if (rg.svc_required && !rg.svc_sent_at && rg.status !== "CANCELLED") {
@@ -357,12 +421,18 @@ function alertBadgesFor(rg) {
   return badges.join(" ");
 }
 
+/**
+ * Syncs digital buttons visibility.
+ */
 function syncDigitalButtonsVisibility() {
   const d = state.settings?.digital || {};
   $("btnPushPacket").classList.toggle("hidden", !d.packet_enabled);
   $("btnPushWinlink").classList.toggle("hidden", !d.winlink_enabled);
 }
 
+/**
+ * Refreshs all asynchronously.
+ */
 async function refreshAll() {
   const [counts, rgs, books, settings] = await Promise.all([
     api.getQueueCounts(),
@@ -396,6 +466,9 @@ async function refreshAll() {
   }
 }
 
+/**
+ * Renders books.
+ */
 function renderBooks() {
   const box = $("booksList");
   if (!state.books.length) {
@@ -414,6 +487,9 @@ function renderBooks() {
     .join("");
 }
 
+/**
+ * Renders table.
+ */
 function renderTable() {
   const tbody = $("rgTbody");
   if (!state.radiograms.length) {
@@ -441,6 +517,10 @@ function renderTable() {
     .join("");
 }
 
+/**
+ * Renders detail asynchronously.
+ * @param rg — rg input parameter.
+ */
 async function renderDetail(rg) {
   state.selectedId = rg.id;
   $("emptyDetail").classList.add("hidden");
@@ -473,12 +553,19 @@ async function renderDetail(rg) {
     .join("");
 }
 
+/**
+ * Updates composer check.
+ */
 function updateComposerCheck() {
   const { count, label } = computeCheckLocal($("rgMessageText").value);
   $("rgCheckBadge").textContent = label;
   $("rgWordAdvisory").classList.toggle("hidden", count <= 25);
 }
 
+/**
+ * Opens rg modal.
+ * @param rg — rg input parameter.
+ */
 function openRgModal(rg = null) {
   const isEdit = Boolean(rg && rg.id);
   const s = state.settings;
@@ -513,6 +600,10 @@ function openRgModal(rg = null) {
   $("rgToName").focus();
 }
 
+/**
+ * Saves radiogram form asynchronously.
+ * @param addAnother — add another input parameter.
+ */
 async function saveRadiogramForm(addAnother = false) {
   const idVal = $("rgId").value;
   const payload = {
@@ -570,6 +661,10 @@ async function saveRadiogramForm(addAnother = false) {
   }
 }
 
+/**
+ * Opens digital push modal asynchronously.
+ * @param mode — mode input parameter.
+ */
 async function openDigitalPushModal(mode) {
   if (!state.selectedId) return;
   const rg = await api.getRadiogram(state.selectedId);
@@ -590,6 +685,10 @@ async function openDigitalPushModal(mode) {
   $("digitalPushModal").classList.remove("hidden");
 }
 
+/**
+ * Sets pref tab.
+ * @param tabName — tab name input parameter.
+ */
 function setPrefTab(tabName) {
   document.querySelectorAll("[data-pref-tab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.prefTab === tabName);
@@ -600,6 +699,9 @@ function setPrefTab(tabName) {
   $("prefTabSystem").classList.toggle("hidden", tabName !== "system");
 }
 
+/**
+ * Updates digital prefs visibility.
+ */
 function updateDigitalPrefsVisibility() {
   const pkt = $("setDigPacket").checked;
   const wl = $("setDigWinlink").checked;
@@ -614,6 +716,10 @@ function updateDigitalPrefsVisibility() {
   $("digPanelOutbox").classList.toggle("hidden", method === "bpq_telnet");
 }
 
+/**
+ * Updates theme card selection.
+ * @param themeId — theme ID input parameter.
+ */
 function updateThemeCardSelection(themeId) {
   state.draftTheme = themeId;
   document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
@@ -628,6 +734,10 @@ function updateThemeCardSelection(themeId) {
   });
 }
 
+/**
+ * Opens preferences modal asynchronously.
+ * @param initialTab — initial tab input parameter.
+ */
 async function openPreferencesModal(initialTab = "appearance") {
   const s = await api.getSettings();
   state.settings = s;
@@ -687,11 +797,18 @@ async function openPreferencesModal(initialTab = "appearance") {
   $("settingsModal").classList.remove("hidden");
 }
 
+/**
+ * Closes preferences revert.
+ */
 function closePreferencesRevert() {
   if (state.settings) applyAppearance(state.settings);
   $("settingsModal").classList.add("hidden");
 }
 
+/**
+ * Renders update status.
+ * @param status — status input parameter.
+ */
 function renderUpdateStatus(status) {
   state.updateStatus = status;
   if (!status) return;
@@ -716,6 +833,10 @@ function renderUpdateStatus(status) {
   }
 }
 
+/**
+ * Handles run update check asynchronously.
+ * @param silent — silent input parameter.
+ */
 async function runUpdateCheck(silent = false) {
   try {
     if (!silent) $("updateStatusText").textContent = "Checking GitHub Releases...";
@@ -729,6 +850,9 @@ async function runUpdateCheck(silent = false) {
   }
 }
 
+/**
+ * Opens SAR modal asynchronously.
+ */
 async function openSarModal() {
   const now = new Date();
   const ym = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
@@ -737,6 +861,10 @@ async function openSarModal() {
   $("sarModal").classList.remove("hidden");
 }
 
+/**
+ * Loads SAR stats asynchronously.
+ * @param month — month input parameter.
+ */
 async function loadSarStats(month) {
   const s = await api.getMonthlySarStats(month);
   $("sarGrid").innerHTML = `
@@ -749,6 +877,9 @@ async function loadSarStats(month) {
   `;
 }
 
+/**
+ * Syncs shared folder now asynchronously.
+ */
 async function syncSharedFolderNow() {
   const res = await api.importSharedFolder();
   await refreshAll();
@@ -759,6 +890,9 @@ async function syncSharedFolderNow() {
   );
 }
 
+/**
+ * Inits asynchronously.
+ */
 async function init() {
   state.settings = await api.getSettings();
   applyAppearance(state.settings);

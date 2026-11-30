@@ -1,3 +1,22 @@
+/**
+ * @file scripts/git-hooks.mjs — Build, packaging, or maintenance automation script (git-hooks.mjs).
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +32,12 @@ const CONVENTIONAL_RE =
 const CODE_RE = /^(src\/.*|tests\/.*|scripts\/.*\.mjs|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
 const MAX_FILE_BYTES = 1000 * 1024;
 
+/**
+ * Handles run cmd.
+ * @param cmd — cmd input parameter.
+ * @param args — args input parameter.
+ * @param opts — opts input parameter.
+ */
 function runCmd(cmd, args, opts = {}) {
   const res = spawnSync(cmd, args, {
     stdio: "inherit",
@@ -24,6 +49,11 @@ function runCmd(cmd, args, opts = {}) {
   }
 }
 
+/**
+ * Handles run npm.
+ * @param args — args input parameter.
+ * @param opts — opts input parameter.
+ */
 function runNpm(args, opts = {}) {
   const npmCli = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
   const cmd = process.platform === "win32" && fs.existsSync(npmCli) ? process.execPath : "npm";
@@ -31,6 +61,10 @@ function runNpm(args, opts = {}) {
   runCmd(cmd, finalArgs, opts);
 }
 
+/**
+ * Validates commit message.
+ * @param rawMessage — raw message input parameter.
+ */
 export function validateCommitMessage(rawMessage) {
   const firstLine = String(rawMessage || "").split(/\r?\n/)[0].trim();
   if (CONVENTIONAL_RE.test(firstLine) || firstLine.startsWith("Merge ") || firstLine.startsWith("Revert ")) {
@@ -43,6 +77,11 @@ export function validateCommitMessage(rawMessage) {
   };
 }
 
+/**
+ * Validates staged files.
+ * @param files — files input parameter.
+ * @param rootDir — root dir input parameter.
+ */
 export function validateStagedFiles(files, rootDir = process.cwd()) {
   const errors = [];
   for (const relRaw of files) {
@@ -83,6 +122,9 @@ export function validateStagedFiles(files, rootDir = process.cwd()) {
   return errors;
 }
 
+/**
+ * Gets staged files.
+ */
 function getStagedFiles() {
   const out = execFileSync("git", ["diff", "--cached", "--name-only", "--diff-filter=ACMR"], {
     encoding: "utf-8",
@@ -93,6 +135,9 @@ function getStagedFiles() {
     .filter(Boolean);
 }
 
+/**
+ * Handles run pre commit.
+ */
 function runPreCommit() {
   const staged = getStagedFiles();
   const errors = validateStagedFiles(staged);
@@ -106,6 +151,10 @@ function runPreCommit() {
   }
 }
 
+/**
+ * Handles run commit msg.
+ * @param msgFile — msg file input parameter.
+ */
 function runCommitMsg(msgFile) {
   if (!msgFile || !fs.existsSync(msgFile)) {
     console.error("[husky:commit-msg] ERROR: Missing commit message file path");
@@ -118,12 +167,18 @@ function runCommitMsg(msgFile) {
   }
 }
 
+/**
+ * Handles run pre push.
+ */
 function runPrePush() {
   runCmd(process.execPath, ["scripts/bump-version.mjs", "--check"]);
   runNpm(["run", "typecheck"]);
   runNpm(["run", "test:cov"]);
 }
 
+/**
+ * Handles main.
+ */
 function main() {
   const hook = process.argv[2];
   if (hook === "pre-commit") runPreCommit();

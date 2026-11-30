@@ -1,3 +1,22 @@
+/**
+ * @file tests/digital_and_lookup.test.ts — Automated test suite (digital_and_lookup.test.ts).
+ * @project W5CDN NTS Traffic Manager (w5cdn-nts-traffic)
+ * @author Eden Blackfoot-Hare (Eden Hare), W5CDN
+ * @copyright Copyright (C) 2026 Eden Blackfoot-Hare (Eden Hare), W5CDN. All rights reserved.
+ * @license GPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -9,6 +28,9 @@ import { createNtsServiceLayer } from "../src/main/ipc";
 import { CallsignLookupClient } from "../src/main/lookup";
 import type { DigitalRoutingSettings, Radiogram } from "../src/shared/types";
 
+/**
+ * Handles sample rg.
+ */
 function sampleRg(): Radiogram {
   return {
     id: 7,
@@ -50,6 +72,9 @@ function sampleRg(): Radiogram {
   };
 }
 
+/**
+ * Starts mock BPQ server.
+ */
 function startMockBpqServer(): Promise<{ port: number; received: string[]; close: () => Promise<void> }> {
   const received: string[] = [];
   const server = net.createServer((socket) => {
