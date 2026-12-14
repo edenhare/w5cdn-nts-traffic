@@ -81,9 +81,9 @@ async function run() {
     if (parsed.pathname.endsWith("/releases/latest")) {
       return new Response(
         JSON.stringify({
-          tag_name: "v0.4.1",
-          name: "W5CDN NTS Traffic Manager v0.4.1",
-          html_url: "https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v0.4.1",
+          tag_name: "v0.4.2",
+          name: "W5CDN NTS Traffic Manager v0.4.2",
+          html_url: "https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v0.4.2",
           published_at: "2026-12-14T00:00:00Z",
           body: "Automated E2E update release",
           assets: [],
@@ -238,7 +238,7 @@ async function run() {
     await page.waitForSelector("#btnUpdateBanner:not(.hidden)");
     assert.equal(
       (await page.textContent("#btnUpdateBanner"))?.trim(),
-      "Update 0.4.1 is available",
+      "Update 0.4.2 is available",
       "Startup update check should render topbar update pill with version"
     );
     await page.click("#btnUpdateBanner");
@@ -249,7 +249,7 @@ async function run() {
     );
     await page.click("#btnCheckUpdate");
     await page.waitForFunction(() =>
-      document.getElementById("updateStatusText")?.textContent?.includes("0.4.1")
+      document.getElementById("updateStatusText")?.textContent?.includes("0.4.2")
     );
     await page.click("#btnCancelPrefsTop");
     await page.waitForSelector("#settingsModal", { state: "hidden" });
