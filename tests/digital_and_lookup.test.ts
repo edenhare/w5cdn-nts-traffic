@@ -277,14 +277,14 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
 
     let callookHits = 0;
     const mockFetch = (async (input: string | URL | Request) => {
-      const u = String(input);
-      if (u.includes("xmldata.qrz.com")) {
+      const parsed = new URL(String(input));
+      if (parsed.hostname === "xmldata.qrz.com") {
         return new Response(
           "<QRZDatabase><Session><Key>TESTKEY</Key><SubExp>2027-01-01</SubExp></Session></QRZDatabase>",
           { status: 200, headers: { "Content-Type": "application/xml" } }
         );
       }
-      if (u.includes("callook.info/K5CACHE/json")) {
+      if (parsed.hostname === "callook.info" && parsed.pathname === "/K5CACHE/json") {
         callookHits += 1;
         return new Response(
           JSON.stringify({
@@ -297,7 +297,7 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
           { status: 200 }
         );
       }
-      if (u.endsWith("/releases/latest")) {
+      if (parsed.pathname.endsWith("/releases/latest")) {
         return new Response(
           JSON.stringify({
             tag_name: `v${APP_VERSION}`,

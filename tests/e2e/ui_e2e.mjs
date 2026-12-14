@@ -50,9 +50,9 @@ async function run() {
   const db = await TrafficDatabase.open(path.join(tmpDir, "nts_e2e.db"), rgDir, outboxDir);
 
   const mockFetch = async (input) => {
-    const u = String(input);
-    if (u.includes("xmldata.qrz.com")) {
-      if (u.includes("password=badpass")) {
+    const parsed = new URL(String(input));
+    if (parsed.hostname === "xmldata.qrz.com") {
+      if (parsed.search.includes("password=badpass")) {
         return new Response(
           "<QRZDatabase><Session><Error>Username/password incorrect</Error></Session></QRZDatabase>",
           { status: 200, headers: { "Content-Type": "application/xml" } }
@@ -63,8 +63,8 @@ async function run() {
         { status: 200, headers: { "Content-Type": "application/xml" } }
       );
     }
-    if (u.includes("callook.info/")) {
-      const m = u.match(/callook\.info\/([A-Z0-9]+)\/json/i);
+    if (parsed.hostname === "callook.info") {
+      const m = parsed.pathname.match(/^\/([A-Z0-9]+)\/json$/i);
       const call = m ? m[1].toUpperCase() : "K5TST";
       return new Response(
         JSON.stringify({
@@ -78,7 +78,7 @@ async function run() {
         { status: 200 }
       );
     }
-    if (u.endsWith("/releases/latest")) {
+    if (parsed.pathname.endsWith("/releases/latest")) {
       return new Response(
         JSON.stringify({
           tag_name: "v0.4.1",
