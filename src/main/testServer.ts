@@ -92,6 +92,10 @@ export function startTestHttpServer(
           case "launchSuiteApp":
             result = svc.launchSuiteApp(String(args[0] || "") as never);
             break;
+          case "buildBugReport":
+          case "openBugReport":
+            result = svc.buildBugReport((args[0] || {}) as never);
+            break;
           case "lookupCallsign":
             result = await svc.lookupCallsign(String(args[0] || ""), Boolean(args[1]));
             break;

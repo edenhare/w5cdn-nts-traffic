@@ -14,7 +14,7 @@ See also: [**System Architecture & Editable draw.io Diagram (`docs/ARCHITECTURE.
 - **Live Radiogram Sync with [W5CDN Net Logger](https://github.com/edenhare/w5cdn-net-logger)**: Both apps share `%APPDATA%\W5CDN\shared\radiograms\`. Radiograms logged during an active net in **Net Logger** appear automatically in **NTS Traffic Manager**'s queues via background auto-sync (`auto_sync_interval_sec`), and status updates (`RELAYED`, `DELIVERED`) made in **NTS Traffic Manager** sync back to **Net Logger**.
 - **Shared Station Profile (`W5CDN/shared/config.txt`)**: Preferences are grouped clearly into **Group 1 (`ALL 3 APPS`)** and **Group 2 (`NTS Traffic Manager • Net Logger Radiograms`)** so your callsign, QTH, grid square, starting message number, default precedence/HX, and print layout stay synchronized across the suite.
 - **Shared Offline Callsign Cache (`W5CDN/shared/operators-cache.json`)**: Any operator looked up in **Net Logger**, **RadioPlanner**, or **NTS Traffic Manager** is cached in `W5CDN/shared/operators-cache.json` for offline addressee lookup.
-- **Smart Suite App Switcher (`#suiteAppSwitcher`)**: Click **`Net Logger ↗`** or **`RadioPlanner ↗`** in the top bar to launch or focus installed sibling apps.
+- **Left-Rail Tool Launcher (`#suiteAppSwitcher`)**: Click **`Planner`** or **`Logger`** in the left rail (just above Panels/Prefs) to launch or focus installed sibling apps.
 
 ---
 

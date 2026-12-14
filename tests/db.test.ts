@@ -255,4 +255,118 @@ describe("TrafficDatabase & synced radiograms folder", () => {
     const quarantined = fs.readdirSync(tmpDir).filter((f) => f.startsWith("corrupt_nts.db.corrupt."));
     expect(quarantined.length).toBe(1);
   });
+
+  it("synchronizes Packet & Winlink configuration two-way via shared digital-routing.json", async () => {
+    const localTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nts_dig_sync_"));
+    const sharedDir = path.join(localTmpDir, "W5CDN", "shared");
+    const localRgDir = path.join(sharedDir, "radiograms");
+    const outboxDir = path.join(sharedDir, "outbox");
+    fs.mkdirSync(localRgDir, { recursive: true });
+    fs.mkdirSync(outboxDir, { recursive: true });
+
+    const localDb = await TrafficDatabase.open(path.join(localTmpDir, "nts.db"), localRgDir, outboxDir);
+    try {
+      // 1. Saving Packet/Winlink in NTS writes shared digital-routing.json
+      localDb.updateSettings({
+        digital: {
+          packet_enabled: true,
+          winlink_enabled: true,
+          method: "bpq_telnet",
+          default_to: "TXNTS",
+          bpq_host: "192.168.1.50",
+          bpq_port: 8010,
+          bpq_user: "W5CDN",
+          bpq_pass: "nts-pass-1",
+          bpq_nts_type: "ST",
+        },
+      });
+      const sharedPath = path.join(sharedDir, "digital-routing.json");
+      expect(fs.existsSync(sharedPath)).toBe(true);
+      const written = JSON.parse(fs.readFileSync(sharedPath, "utf-8")) as Record<string, unknown>;
+      expect(written.packet_enabled).toBe(true);
+      expect(written.bpq_host).toBe("192.168.1.50");
+      expect(written.bpq_pass).toBe("nts-pass-1");
+      expect(written.bpq_nts_type).toBe("ST");
+
+      // 2. Updating shared digital-routing.json from Net Logger is immediately visible in NTS
+      fs.writeFileSync(
+        sharedPath,
+        JSON.stringify({
+          packet_enabled: false,
+          winlink_enabled: true,
+          method: "pat",
+          default_to: "W5STM@winlink.org",
+          bpq_host: "10.0.0.99",
+          bpq_port: 8012,
+          bpq_bbs_cmd: "BBS",
+          bpq_user: "W5LOG",
+          bpq_pass: "logger-pass-2",
+          bpq_nts_type: "SP",
+          bpq_wl_prefix: "RMS:",
+          bpq_webmail_url: "",
+          pat_url: "http://192.168.1.99:8080",
+          outbox_dir: outboxDir,
+          updated_at: "2099-01-01T00:00:00.000Z",
+        }),
+        "utf-8"
+      );
+
+      const reloaded = localDb.getSettings();
+      expect(reloaded.digital.packet_enabled).toBe(false);
+      expect(reloaded.digital.winlink_enabled).toBe(true);
+      expect(reloaded.digital.method).toBe("pat");
+      expect(reloaded.digital.default_to).toBe("W5STM@winlink.org");
+      expect(reloaded.digital.pat_url).toBe("http://192.168.1.99:8080");
+      expect(reloaded.digital.bpq_pass_set).toBe(true);
+      expect(localDb.getSecret("dig_bpq_pass")).toBe("logger-pass-2");
+    } finally {
+      localDb.close();
+      fs.rmSync(localTmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("synchronizes QRZ credentials and invalid/verified status two-way via shared qrz-credentials.json", async () => {
+    const localTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nts_qrz_sync_"));
+    const sharedDir = path.join(localTmpDir, "W5CDN", "shared");
+    const localRgDir = path.join(sharedDir, "radiograms");
+    const outboxDir = path.join(sharedDir, "outbox");
+    fs.mkdirSync(localRgDir, { recursive: true });
+    fs.mkdirSync(outboxDir, { recursive: true });
+
+    const localDb = await TrafficDatabase.open(path.join(localTmpDir, "nts.db"), localRgDir, outboxDir);
+    try {
+      localDb.updateSettings({ qrz_user: "W5CDN", qrz_pass: "badpass" });
+      const sharedPath = path.join(sharedDir, "qrz-credentials.json");
+      expect(fs.existsSync(sharedPath)).toBe(true);
+      let written = JSON.parse(fs.readFileSync(sharedPath, "utf-8")) as Record<string, unknown>;
+      expect(written.qrz_user).toBe("W5CDN");
+      expect(written.qrz_pass).toBe("badpass");
+      expect(written.qrz_status).toBe("unverified");
+
+      localDb.setQrzVerified(false);
+      written = JSON.parse(fs.readFileSync(sharedPath, "utf-8")) as Record<string, unknown>;
+      expect(written.qrz_status).toBe("invalid");
+      expect(localDb.getSettings().qrz_status).toBe("invalid");
+
+      // External update from Net Logger or RadioPlanner propagates immediately to NTS
+      fs.writeFileSync(
+        sharedPath,
+        JSON.stringify({
+          qrz_user: "W5CDN",
+          qrz_pass: "goodpass",
+          qrz_status: "verified",
+          updated_at: "2099-01-01T00:00:00.000Z",
+        }),
+        "utf-8"
+      );
+      const reloaded = localDb.getSettings();
+      expect(reloaded.qrz_configured).toBe(true);
+      expect(reloaded.qrz_status).toBe("verified");
+      expect(reloaded.qrz_verified).toBe(true);
+      expect(localDb.getSecret("qrz_pass")).toBe("goodpass");
+    } finally {
+      localDb.close();
+      fs.rmSync(localTmpDir, { recursive: true, force: true });
+    }
+  });
 });

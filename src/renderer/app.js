@@ -44,6 +44,8 @@ function createHttpRpcBridge() {
     applyUpdate: () => rpc("applyUpdate"),
     listSuiteApps: () => rpc("listSuiteApps"),
     launchSuiteApp: (targetAppId) => rpc("launchSuiteApp", targetAppId),
+    buildBugReport: (req) => rpc("buildBugReport", req),
+    openBugReport: (req) => rpc("openBugReport", req),
     lookupCallsign: (call, refresh) => rpc("lookupCallsign", call, refresh),
     testQrzLogin: (creds) => rpc("testQrzLogin", creds),
     testDigitalConnection: (override) => rpc("testDigitalConnection", override),
@@ -71,17 +73,17 @@ const api = window.ntsApi || createHttpRpcBridge();
 const $ = (id) => document.getElementById(id);
 
 const UI_FONT_STACKS = {
-  system: '"Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
-  humanist: '"Calibri", "Trebuchet MS", "Segoe UI", sans-serif',
-  geometric: '"Verdana", "Tahoma", sans-serif',
-  serif: '"Georgia", "Cambria", serif',
-  mono: '"Cascadia Mono", "Consolas", monospace',
+  system: '"Segoe UI", "Ubuntu", "Cantarell", "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Liberation Sans", sans-serif',
+  humanist: '"Calibri", "Ubuntu", "Cantarell", "Trebuchet MS", "Liberation Sans", "DejaVu Sans", sans-serif',
+  geometric: '"Verdana", "DejaVu Sans", "Liberation Sans", "Tahoma", "Segoe UI", sans-serif',
+  serif: '"Georgia", "Liberation Serif", "DejaVu Serif", "Cambria", "Times New Roman", serif',
+  mono: '"Cascadia Mono", "JetBrains Mono", "Ubuntu Mono", "Liberation Mono", "DejaVu Sans Mono", "Consolas", monospace',
 };
 
 const MONO_FONT_STACKS = {
-  cascadia: '"Cascadia Mono", "JetBrains Mono", "Consolas", "Courier New", monospace',
-  consolas: '"Consolas", "Lucida Console", monospace',
-  courier: '"Courier New", monospace',
+  cascadia: '"Cascadia Mono", "JetBrains Mono", "Ubuntu Mono", "DejaVu Sans Mono", "Consolas", monospace',
+  consolas: '"Consolas", "Liberation Mono", "DejaVu Sans Mono", "Lucida Console", monospace',
+  courier: '"Courier New", "Liberation Mono", "DejaVu Sans Mono", Courier, monospace',
 };
 
 const DEFAULT_PANEL_LAYOUT = {
@@ -175,12 +177,59 @@ function applyAppearance(s) {
   root.style.setProperty("--callsign-size", `${s.callsign_size || 15}px`);
 }
 
+let lastErrorDialogState = { title: "Error", message: "", context: "" };
+
+/**
+ * Displays a persistent error dialog requiring user acknowledgement, with Copy and GitHub Bug Report actions.
+ */
+function showErrorDialog(title, message, context = "") {
+  const cleanMsg = String(message ?? "An unexpected error occurred.").trim();
+  lastErrorDialogState = {
+    title: String(title || "Error"),
+    message: cleanMsg,
+    context: String(context || ""),
+  };
+  if ($("errorAlertTitle")) $("errorAlertTitle").textContent = lastErrorDialogState.title;
+  if ($("errorAlertMessage")) $("errorAlertMessage").textContent = cleanMsg;
+  if ($("btnErrorCopy")) $("btnErrorCopy").textContent = "Copy Error";
+  $("errorAlertBackdrop")?.classList.remove("hidden");
+  $("btnErrorDismiss")?.focus();
+}
+
+function dismissErrorDialog() {
+  $("errorAlertBackdrop")?.classList.add("hidden");
+}
+
+async function openGitHubBugReport(opts = {}) {
+  try {
+    if (typeof api.openBugReport === "function") {
+      const res = await api.openBugReport({
+        title: opts.title || "",
+        error: opts.error || "",
+        context: opts.context || "",
+      });
+      if (!window.ntsApi && res?.url) {
+        window.open(res.url, "_blank", "noopener,noreferrer");
+      }
+      return res;
+    }
+  } catch {
+    window.open("https://github.com/edenhare/w5cdn-nts-traffic/issues/new", "_blank", "noopener,noreferrer");
+  }
+  return null;
+}
+
 let toastTimer = null;
 /**
- * Shows toast.
+ * Shows toast. Errors open the persistent error acknowledgement dialog instead of auto-dismissing.
  * @param msg — msg input parameter.
+ * @param type — "info" or "error".
  */
-function showToast(msg) {
+function showToast(msg, type = "info") {
+  if (type === "error") {
+    showErrorDialog("Error", msg);
+    return;
+  }
   const el = $("toast");
   el.textContent = msg;
   el.classList.remove("hidden");
@@ -250,8 +299,10 @@ function applyPanelLayout(layoutInput) {
   $("vfoCluster").classList.toggle("hidden", !layout.vfo.visible);
   $("shortcutFooter").classList.toggle("hidden", !layout.footer.visible);
 
-  $("btnRailToggleQueues").classList.toggle("active", Boolean(layout.queues.visible));
-  $("btnRailToggleDetail").classList.toggle("active", Boolean(layout.detail.visible));
+  $("btnRailToggleQueues").classList.remove("active");
+  $("btnRailToggleDetail").classList.remove("active");
+  $("btnRailToggleQueues").setAttribute("aria-pressed", String(Boolean(layout.queues.visible)));
+  $("btnRailToggleDetail").setAttribute("aria-pressed", String(Boolean(layout.detail.visible)));
 
   document.querySelectorAll("[data-panel-vis]").forEach((chk) => {
     const key = chk.dataset.panelVis;
@@ -276,8 +327,24 @@ async function persistPanelLayout() {
   state.settings = await api.updateSettings({ panel_layout: state.panelLayout });
 }
 
+const SUITE_RAIL_ORDER = ["RadioPlanner", "Net-Logger"];
+const SUITE_RAIL_META = {
+  RadioPlanner: {
+    label: "Planner",
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-6 2v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>',
+  },
+  "Net-Logger": {
+    label: "Logger",
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+  },
+  NTS: {
+    label: "NTS",
+    icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg>',
+  },
+};
+
 /**
- * Refreshs suite app switcher asynchronously.
+ * Refreshes the left-rail sibling tools launcher asynchronously.
  */
 async function refreshSuiteAppSwitcher() {
   const switcher = $("suiteAppSwitcher");
@@ -290,20 +357,30 @@ async function refreshSuiteAppSwitcher() {
       switcher.innerHTML = "";
       return;
     }
+    const orderedApps = [...otherApps].sort((a, b) => {
+      const ia = SUITE_RAIL_ORDER.indexOf(a.id);
+      const ib = SUITE_RAIL_ORDER.indexOf(b.id);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
     switcher.classList.remove("hidden");
-    switcher.innerHTML =
-      `<span class="suite-switcher-label">SUITE</span>` +
-      otherApps
-        .map(
-          (app) =>
-            `<button type="button" class="suite-app-btn" data-suite-launch="${escHtml(app.id)}" title="Launch ${escHtml(app.name)}">${escHtml(app.shortLabel)} ↗</button>`
-        )
-        .join("");
+    switcher.innerHTML = orderedApps
+      .map((app) => {
+        const meta = SUITE_RAIL_META[app.id] || {
+          label: app.shortLabel || app.id,
+          icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M10 14L19 5M19 13v6H5V5h6"/></svg>',
+        };
+        return `<button type="button" class="rail-btn rail-suite-btn" data-suite-launch="${escHtml(app.id)}" title="Launch ${escHtml(app.name)}">${meta.icon}<span class="rail-label">${escHtml(meta.label)}</span><span class="rail-suite-ext" aria-hidden="true">↗</span></button>`;
+      })
+      .join("");
     switcher.querySelectorAll("[data-suite-launch]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const targetId = btn.dataset.suiteLaunch;
-        const launchRes = await api.launchSuiteApp(targetId);
-        showToast(launchRes?.detail || `Launching ${targetId}`);
+        try {
+          const launchRes = await api.launchSuiteApp(targetId);
+          showToast(launchRes?.detail || `Launching ${targetId}`);
+        } catch (err) {
+          showToast(err?.message || `Failed to launch ${targetId}`);
+        }
       });
     });
   } catch {
@@ -373,11 +450,18 @@ function initDockResizers() {
 function updateTopbarTelemetry() {
   const s = state.settings;
   if (!s) return;
-  $("opCallBadge").textContent = s.operator_call || "W5CDN";
   $("appVersionPill").textContent = `v${s.app_version || "0.1.0"}`;
   $("updateVersionPill").textContent = `v${s.app_version || "0.1.0"}`;
-  $("updateModePill").textContent = (s.install_mode || "source").toUpperCase();
-  $("lookupSourcePill").textContent = s.qrz_configured ? "QRZ XML" : "CALLOOK";
+  const lookupPill = $("lookupSourcePill");
+  const needsQrzConfig = !s.qrz_configured || s.qrz_status === "invalid";
+  if (needsQrzConfig) {
+    lookupPill.textContent = "Configuration Required";
+    lookupPill.classList.add("config-required");
+    lookupPill.classList.remove("hidden");
+  } else {
+    lookupPill.classList.add("hidden");
+    lookupPill.classList.remove("config-required");
+  }
   $("dataDirPath").textContent = s.data_dir || s.radiograms_dir || "--";
   $("footerSyncInfo").textContent = `Shared Folder: ${s.radiograms_dir || "W5CDN/shared/radiograms"}`;
 
@@ -562,6 +646,10 @@ function updateComposerCheck() {
   $("rgWordAdvisory").classList.toggle("hidden", count <= 25);
 }
 
+function getOperatorCallUpper() {
+  return (state.settings?.operator_call || "W5CDN").trim().toUpperCase();
+}
+
 /**
  * Opens rg modal.
  * @param rg — rg input parameter.
@@ -569,13 +657,24 @@ function updateComposerCheck() {
 function openRgModal(rg = null) {
   const isEdit = Boolean(rg && rg.id);
   const s = state.settings;
+  const opCall = getOperatorCallUpper();
+  const initialOrigin = rg ? (rg.station_of_origin || "").trim().toUpperCase() : opCall;
+  let initialDirection = rg?.direction || "ORIGINATED";
+  if (!rg) {
+    initialDirection = "ORIGINATED";
+  } else if (!rg.direction) {
+    initialDirection = initialOrigin && initialOrigin !== opCall ? "INBOUND" : "ORIGINATED";
+  }
+  const resolvedOrigin =
+    initialDirection === "ORIGINATED" && !initialOrigin ? opCall : initialOrigin;
+
   $("rgId").value = isEdit ? String(rg.id) : "";
   $("rgModalTitle").textContent = isEdit ? `Edit ARRL Radiogram NR ${rg.msg_number}` : "New ARRL Radiogram";
   $("rgNumber").value = rg?.msg_number || "";
   $("rgPrecedence").value = rg?.precedence || s.default_precedence || "R";
   $("rgHx").value = rg?.hx ?? (rg ? "" : s.default_hx || "");
-  $("rgDirection").value = rg?.direction || "INBOUND";
-  $("rgOrigin").value = rg?.station_of_origin || s.operator_call || "W5CDN";
+  $("rgDirection").value = initialDirection;
+  $("rgOrigin").value = resolvedOrigin;
   $("rgPlace").value = rg?.place_of_origin ?? (rg ? "" : s.operator_qth || "");
   $("rgTimeFiled").value = rg?.time_filed || nowUtcCompact();
   $("rgDateFiled").value = rg?.date_filed || nowUtcDateShort();
@@ -695,8 +794,31 @@ function setPrefTab(tabName) {
   });
   $("prefTabAppearance").classList.toggle("hidden", tabName !== "appearance");
   $("prefTabOperator").classList.toggle("hidden", tabName !== "operator");
+  $("prefTabNts").classList.toggle("hidden", tabName !== "nts");
+  $("prefTabQrz").classList.toggle("hidden", tabName !== "qrz");
   $("prefTabDigital").classList.toggle("hidden", tabName !== "digital");
-  $("prefTabSystem").classList.toggle("hidden", tabName !== "system");
+  $("prefTabBackup").classList.toggle("hidden", tabName !== "backup");
+  $("prefTabUpdates").classList.toggle("hidden", tabName !== "updates");
+}
+
+/**
+ * Renders the QRZ verification status pill next to Test QRZ Login.
+ * @param status — "verified", "unverified", or "invalid".
+ */
+function renderQrzStatusPill(status) {
+  const pill = $("qrzStatusPill");
+  if (!pill) return;
+  pill.classList.remove("verified", "unverified", "failed");
+  if (status === "verified") {
+    pill.textContent = "Verified";
+    pill.classList.add("verified");
+  } else if (status === "invalid" || status === "failed") {
+    pill.textContent = "Invalid";
+    pill.classList.add("failed");
+  } else {
+    pill.textContent = "Unverified";
+    pill.classList.add("unverified");
+  }
 }
 
 /**
@@ -769,6 +891,7 @@ async function openPreferencesModal(initialTab = "appearance") {
   $("setQrzPass").value = "";
   $("setQrzPass").placeholder = s.qrz_pass_set ? "•••••••• (saved — leave blank to keep)" : "Enter password to save/update";
   $("setClearQrzPass").checked = false;
+  renderQrzStatusPill(s.qrz_status || (s.qrz_verified ? "verified" : "unverified"));
   $("qrzTestBanner").classList.add("hidden");
   $("setRgDir").value = s.radiograms_dir;
   $("dataDirPath").textContent = s.data_dir || s.radiograms_dir || "--";
@@ -813,9 +936,15 @@ function renderUpdateStatus(status) {
   state.updateStatus = status;
   if (!status) return;
   $("updateVersionPill").textContent = `v${status.current_version || state.settings?.app_version || "0.1.0"}`;
-  $("updateModePill").textContent = (status.install_mode || "source").toUpperCase();
   $("updateStatusText").textContent = status.message || "";
-  $("btnUpdateBanner").classList.toggle("hidden", !status.update_available);
+  const bannerBtn = $("btnUpdateBanner");
+  if (status.update_available) {
+    const verText = String(status.latest_version || "").replace(/^v/i, "");
+    bannerBtn.textContent = verText ? `Update ${verText} is available` : "Update available";
+    bannerBtn.classList.remove("hidden");
+  } else {
+    bannerBtn.classList.add("hidden");
+  }
   $("btnApplyUpdate").classList.toggle("hidden", !(status.update_available && status.can_self_update));
 
   const relLink = $("updateReleaseLink");
@@ -1037,10 +1166,9 @@ async function init() {
   });
 
   // ─── Topbar & Left Rail Actions ───────────────────────────────────────────
-  $("appVersionPill").addEventListener("click", () => openPreferencesModal("system"));
-  $("btnUpdateBanner").addEventListener("click", () => openPreferencesModal("system"));
-  $("opCallBadge").addEventListener("click", () => openPreferencesModal("operator"));
-  $("lookupSourcePill").addEventListener("click", () => openPreferencesModal("operator"));
+  $("appVersionPill").addEventListener("click", () => openPreferencesModal("updates"));
+  $("btnUpdateBanner").addEventListener("click", () => openPreferencesModal("updates"));
+  $("lookupSourcePill").addEventListener("click", () => openPreferencesModal("qrz"));
   $("btnSettings").addEventListener("click", () => openPreferencesModal("appearance"));
   $("btnRailPrefs").addEventListener("click", () => openPreferencesModal("appearance"));
   $("btnShortcuts").addEventListener("click", () => $("shortcutsModal").classList.remove("hidden"));
@@ -1147,6 +1275,33 @@ async function init() {
     if (res.county) $("setHomeCounty").value = res.county;
     if (res.state) $("setHomeState").value = res.state;
     showToast(`Filled ${res.callsign} profile from ${res.source.toUpperCase()}`);
+  });
+
+  const syncDirectionFromOrigin = () => {
+    const originVal = $("rgOrigin").value.trim().toUpperCase();
+    const opCall = getOperatorCallUpper();
+    if (!originVal) return;
+    if (originVal !== opCall) {
+      $("rgDirection").value = "INBOUND";
+    } else {
+      $("rgDirection").value = "ORIGINATED";
+    }
+  };
+  $("rgOrigin").addEventListener("input", syncDirectionFromOrigin);
+  $("rgOrigin").addEventListener("change", syncDirectionFromOrigin);
+  $("rgDirection").addEventListener("change", () => {
+    const dir = $("rgDirection").value;
+    const opCall = getOperatorCallUpper();
+    if (dir === "ORIGINATED") {
+      $("rgOrigin").value = opCall;
+      if (!$("rgPlace").value.trim() && state.settings?.operator_qth) {
+        $("rgPlace").value = state.settings.operator_qth;
+      }
+    } else if (dir === "INBOUND") {
+      if ($("rgOrigin").value.trim().toUpperCase() === opCall) {
+        $("rgOrigin").value = "";
+      }
+    }
   });
 
   $("rgMessageText").addEventListener("input", updateComposerCheck);
@@ -1315,12 +1470,16 @@ async function init() {
   });
   $("btnRestoreBackup").addEventListener("click", async () => {
     const res = await api.restoreBackup();
-    showToast(res.message);
     if (res.ok) {
+      showToast(res.message);
       state.settings = await api.getSettings();
       applyAppearance(state.settings);
       applyPanelLayout(state.settings.panel_layout);
       await refreshAll();
+    } else if (res.message && !/cancelled/i.test(res.message)) {
+      showErrorDialog("Backup Restore Failed", res.message, "Preferences -> Backup & Restore");
+    } else if (res.message) {
+      showToast(res.message);
     }
   });
 
@@ -1332,14 +1491,51 @@ async function init() {
     showToast(res.message || "Update action finished");
   });
 
+  const markQrzUnverified = () => renderQrzStatusPill("unverified");
+  $("setQrzUser").addEventListener("input", markQrzUnverified);
+  $("setQrzPass").addEventListener("input", markQrzUnverified);
+  $("setClearQrzPass").addEventListener("change", markQrzUnverified);
+
   $("btnTestQrz").addEventListener("click", async () => {
+    const userVal = $("setQrzUser").value.trim();
+    const passVal = $("setQrzPass").value;
+    const clearPass = $("setClearQrzPass").checked;
+    if (userVal !== (state.settings?.qrz_user || "") || passVal || clearPass) {
+      state.settings = await api.updateSettings({
+        qrz_user: userVal,
+        qrz_pass: !clearPass && passVal ? passVal : undefined,
+        clear_qrz_pass: clearPass,
+      });
+      $("setQrzPass").value = "";
+      $("setQrzPass").placeholder = state.settings.qrz_pass_set
+        ? "•••••••• (saved — leave blank to keep)"
+        : "Enter password to save/update";
+      $("setClearQrzPass").checked = false;
+      updateTopbarTelemetry();
+    }
     const res = await api.testQrzLogin({
-      user: $("setQrzUser").value.trim(),
-      pass: $("setQrzPass").value,
+      user: userVal,
+      pass: passVal,
     });
     const banner = $("qrzTestBanner");
     banner.textContent = res.message;
     banner.className = `status-banner ${res.ok ? "ok" : "err"}`;
+    if (state.settings) {
+      state.settings.qrz_verified = Boolean(res.ok);
+      state.settings.qrz_status = res.ok ? "verified" : "invalid";
+    }
+    renderQrzStatusPill(res.ok ? "verified" : "invalid");
+    updateTopbarTelemetry();
+  });
+
+  window.addEventListener("focus", async () => {
+    if (!$("settingsModal")?.classList.contains("hidden")) return;
+    try {
+      state.settings = await api.getSettings();
+      updateTopbarTelemetry();
+    } catch {
+      // ignore transient focus refresh errors
+    }
   });
 
   $("setDigPacket").addEventListener("change", updateDigitalPrefsVisibility);
@@ -1488,6 +1684,48 @@ async function init() {
         else el.classList.add("hidden");
       });
     }
+  });
+
+  $("btnErrorDismiss")?.addEventListener("click", dismissErrorDialog);
+  $("btnErrorCloseTop")?.addEventListener("click", dismissErrorDialog);
+  $("btnErrorCopy")?.addEventListener("click", async () => {
+    try {
+      let textToCopy = lastErrorDialogState.message;
+      try {
+        if (typeof api.buildBugReport === "function") {
+          const rep = await api.buildBugReport({
+            title: lastErrorDialogState.title,
+            error: lastErrorDialogState.message,
+            context: lastErrorDialogState.context,
+          });
+          if (rep?.markdown) textToCopy = rep.markdown;
+        }
+      } catch {
+        // fall back to raw message
+      }
+      await navigator.clipboard.writeText(textToCopy);
+      $("btnErrorCopy").textContent = "Copied!";
+      setTimeout(() => {
+        if ($("btnErrorCopy")) $("btnErrorCopy").textContent = "Copy Error";
+      }, 1800);
+    } catch {
+      $("btnErrorCopy").textContent = "Copy Failed";
+    }
+  });
+  $("btnErrorReportBug")?.addEventListener("click", () => {
+    void openGitHubBugReport({
+      title: `Bug: ${lastErrorDialogState.message.split(/\r?\n/)[0].slice(0, 72)}`,
+      error: lastErrorDialogState.message,
+      context: lastErrorDialogState.context,
+    });
+  });
+  $("btnHelpReportBug")?.addEventListener("click", () => {
+    void openGitHubBugReport({ context: "Reported from Help dialog" });
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    const reason = ev?.reason;
+    const msg = reason instanceof Error ? reason.message : String(reason || "Unexpected error");
+    showErrorDialog("Unexpected Error", msg);
   });
 
   initDockResizers();

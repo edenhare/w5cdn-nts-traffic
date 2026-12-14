@@ -35,19 +35,29 @@ describe("W5CDN Suite paths, release scripts & Husky hooks", () => {
     }
   });
 
-  it("resolves shared W5CDN suite layout and loads shared config.txt", () => {
+  it("resolves unified W5CDN/data suite layout, migrates legacy data non-destructively, and loads shared config.txt", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "w5cdn-suite-"));
     dirs.push(tmp);
 
+    // Seed legacy paths before calling resolveSuitePaths
+    const legacyNtsDir = path.join(tmp, "w5cdn-nts-traffic");
+    const legacySharedDir = path.join(tmp, "W5CDN", "shared");
+    fs.mkdirSync(legacyNtsDir, { recursive: true });
+    fs.mkdirSync(legacySharedDir, { recursive: true });
+    fs.writeFileSync(path.join(legacyNtsDir, "nts_traffic.db"), "LEGACY-NTS-DB");
+    fs.writeFileSync(path.join(legacySharedDir, "config.txt"), '# Shared W5CDN config\nOPERATOR_CALL="W5CDN"\nQRZ_USER=W5CDN\n');
+
     const paths = resolveSuitePaths(tmp, {});
     expect(paths.suiteRoot).toBe(path.join(tmp, "W5CDN"));
-    expect(paths.appDataDir).toBe(path.join(tmp, "W5CDN", "NTS"));
-    expect(paths.dbPath).toBe(path.join(tmp, "W5CDN", "NTS", "nts_traffic.db"));
-    expect(paths.sharedRadiogramsDir).toBe(path.join(tmp, "W5CDN", "shared", "radiograms"));
-    expect(paths.sharedOutboxDir).toBe(path.join(tmp, "W5CDN", "shared", "outbox"));
+    expect(paths.appDataDir).toBe(path.join(tmp, "W5CDN", "data"));
+    expect(paths.cacheDir).toBe(path.join(tmp, "W5CDN", "cache", "NTS"));
+    expect(paths.dbPath).toBe(path.join(tmp, "W5CDN", "data", "nts_traffic.db"));
+    expect(paths.sharedDir).toBe(path.join(tmp, "W5CDN", "data", "shared"));
+    expect(paths.sharedRadiogramsDir).toBe(path.join(tmp, "W5CDN", "data", "shared", "radiograms"));
+    expect(paths.sharedOutboxDir).toBe(path.join(tmp, "W5CDN", "data", "shared", "outbox"));
+    expect(fs.readFileSync(paths.dbPath, "utf-8")).toBe("LEGACY-NTS-DB");
+    expect(fs.existsSync(path.join(legacyNtsDir, "nts_traffic.db"))).toBe(true);
 
-    fs.mkdirSync(paths.sharedDir, { recursive: true });
-    fs.writeFileSync(paths.sharedConfigPath, '# Shared W5CDN config\nOPERATOR_CALL="W5CDN"\nQRZ_USER=W5CDN\n');
     const env: Record<string, string | undefined> = { OPERATOR_CALL: "K5OVERRIDE" };
     loadConfigFile(paths.sharedConfigPath, env);
     expect(env.OPERATOR_CALL).toBe("K5OVERRIDE");

@@ -69,9 +69,45 @@ describe("Static UI integrity, theme hygiene, and JS safety", () => {
       "resizerBottom",
       "rgMessageText",
       "bookMessageText",
+      "prefTabOperator",
+      "prefTabNts",
+      "prefTabQrz",
+      "prefTabBackup",
+      "prefTabUpdates",
+      "qrzStatusPill",
+      "btnUpdateBanner",
     ]) {
       expect(html).toContain(`id="${id}"`);
     }
+
+    expect(html).not.toContain('id="opCallBadge"');
+    expect(html).not.toContain('id="updateModePill"');
+
+    const opStart = html.indexOf('id="prefTabOperator"');
+    const ntsStart = html.indexOf('id="prefTabNts"');
+    const qrzStart = html.indexOf('id="prefTabQrz"');
+    const digStart = html.indexOf('id="prefTabDigital"');
+    const opSlice = html.slice(opStart, ntsStart);
+    const qrzSlice = html.slice(qrzStart, digStart);
+    expect(opSlice).not.toContain("ALL 3 APPS");
+    expect(opSlice).not.toContain("Synchronized automatically across Net Logger");
+    expect(opSlice).not.toContain('id="setLookupCacheTtl"');
+    expect(qrzSlice).not.toContain("ALL 3 APPS");
+    expect(qrzSlice).toContain('id="qrzStatusPill"');
+    expect(qrzSlice).toContain('id="setLookupCacheTtl"');
+
+    const topbarMatch = /<header class="topbar">([\s\S]*?)<\/header>/i.exec(html);
+    expect(topbarMatch).not.toBeNull();
+    expect(topbarMatch![1]).not.toContain("suiteAppSwitcher");
+    expect(topbarMatch![1]).not.toContain("suite-switcher");
+    expect(topbarMatch![1]).not.toContain("opCallBadge");
+
+    const navRailMatch = /<nav class="nav-rail"[\s\S]*?<\/nav>/i.exec(html);
+    expect(navRailMatch).not.toBeNull();
+    const switcherIdx = navRailMatch![0].indexOf('id="suiteAppSwitcher"');
+    const prefsIdx = navRailMatch![0].indexOf('id="btnRailPrefs"');
+    expect(switcherIdx).toBeGreaterThan(-1);
+    expect(prefsIdx).toBeGreaterThan(switcherIdx);
 
     const css = fs.readFileSync(STYLES_CSS, "utf-8");
     for (const theme of [

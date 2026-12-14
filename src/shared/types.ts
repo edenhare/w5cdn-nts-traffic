@@ -224,6 +224,8 @@ export interface OperatorCacheEntry {
   cached_at: string;
 }
 
+export type QrzVerificationStatus = "verified" | "invalid" | "unverified";
+
 /**
  * Data contract and TypeScript shape for app settings.
  */
@@ -253,6 +255,8 @@ export interface AppSettings {
   qrz_user: string;
   qrz_pass_set: boolean;
   qrz_configured: boolean;
+  qrz_status: QrzVerificationStatus;
+  qrz_verified: boolean;
   digital: DigitalRoutingSettings;
   preference_groups?: readonly SuitePreferenceGroupMeta[];
 }

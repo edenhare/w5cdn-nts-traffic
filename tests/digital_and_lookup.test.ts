@@ -277,8 +277,14 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
 
     let callookHits = 0;
     const mockFetch = (async (input: string | URL | Request) => {
-      const u = String(input);
-      if (u.includes("callook.info/K5CACHE/json")) {
+      const parsed = new URL(String(input));
+      if (parsed.hostname === "xmldata.qrz.com") {
+        return new Response(
+          "<QRZDatabase><Session><Key>TESTKEY</Key><SubExp>2027-01-01</SubExp></Session></QRZDatabase>",
+          { status: 200, headers: { "Content-Type": "application/xml" } }
+        );
+      }
+      if (parsed.hostname === "callook.info" && parsed.pathname === "/K5CACHE/json") {
         callookHits += 1;
         return new Response(
           JSON.stringify({
@@ -291,7 +297,7 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
           { status: 200 }
         );
       }
-      if (u.endsWith("/releases/latest")) {
+      if (parsed.pathname.endsWith("/releases/latest")) {
         return new Response(
           JSON.stringify({
             tag_name: `v${APP_VERSION}`,
@@ -369,6 +375,18 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
 
     const qrzLogin = await svc.testQrzLogin({ user: "", pass: "" });
     expect(qrzLogin.ok).toBe(false);
+    expect(svc.getSettings().qrz_verified).toBe(false);
+
+    svc.updateSettings({ qrz_user: "W5CDN", qrz_pass: "secret" });
+    expect(svc.getSettings().qrz_verified).toBe(false);
+    const qrzPassTest = await svc.testQrzLogin({ user: "W5CDN", pass: "secret" });
+    expect(qrzPassTest.ok).toBe(true);
+    expect(svc.getSettings().qrz_verified).toBe(true);
+    svc.updateSettings({ operator_name: "Eden" });
+    expect(svc.getSettings().qrz_verified).toBe(true);
+    svc.updateSettings({ qrz_user: "W5CDN2" });
+    expect(svc.getSettings().qrz_verified).toBe(false);
+    svc.updateSettings({ qrz_user: "", clear_qrz_pass: true });
 
     svc.updateSettings({ digital: { method: "pat", pat_url: "http://127.0.0.1:8080" } });
     const patTest = await svc.testDigitalConnection();
@@ -419,6 +437,16 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
     expect((await rpc("formatBookText", [bookRes.book.id])).body.ok).toBe(true);
     expect((await rpc("getMonthlySarStats", [created.created_at.slice(0, 7)])).body.ok).toBe(true);
     expect((await rpc("printRadiograms", [[created.id], "1up"])).body.ok).toBe(true);
+    const bugRpc = await rpc("buildBugReport", [
+      { title: "NTS Test", error: "Failed password=ntssecret api_key=key42", context: "Unit Test" },
+    ]);
+    expect(bugRpc.body.ok).toBe(true);
+    const bugRes = bugRpc.body.result as { repo: string; url: string; markdown: string };
+    expect(bugRes.repo).toBe("edenhare/w5cdn-nts-traffic");
+    expect(bugRes.url).toContain("https://github.com/edenhare/w5cdn-nts-traffic/issues/new?");
+    expect(bugRes.markdown).not.toContain("ntssecret");
+    expect(bugRes.markdown).not.toContain("key42");
+    expect(bugRes.markdown).toContain("[REDACTED]");
     expect((await rpc("unknownAction")).status).toBe(400);
 
     expect(svc.deleteRadiogram(created.id)).toBe(true);
