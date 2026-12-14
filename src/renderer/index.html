@@ -37,11 +37,9 @@
           <span class="brand-call">W5CDN</span>
           <span class="brand-title">NTS TRAFFIC</span>
         </div>
-        <button type="button" class="pill pill-mono pill-btn" id="appVersionPill" title="W5CDN NTS Traffic Manager version — click to check for updates">v0.3.0</button>
-        <button type="button" class="pill pill-mono call-text pill-btn" id="opCallBadge" title="Active Operator Callsign — click to edit Preferences">W5CDN</button>
-        <button type="button" class="pill pill-mono pill-btn" id="lookupSourcePill" title="Callsign lookup source — click to configure QRZ XML credentials">CALLOOK</button>
-        <button type="button" class="btn btn-success btn-xs hidden" id="btnUpdateBanner" title="A newer version of W5CDN NTS Traffic Manager is available">↑ Update Available</button>
-        <div class="suite-switcher hidden" id="suiteAppSwitcher" role="group" aria-label="W5CDN Suite App Switcher"></div>
+        <button type="button" class="app-version-pill mono" id="appVersionPill" title="W5CDN NTS Traffic Manager version — click to check for updates">v0.4.0</button>
+        <button type="button" class="lookup-source-pill config-required hidden" id="lookupSourcePill" title="Click to configure QRZ XML credentials in Preferences">Configuration Required</button>
+        <button type="button" class="lookup-source-pill update-available hidden" id="btnUpdateBanner" title="A newer version of W5CDN NTS Traffic Manager is available — click to review and update">Update available</button>
       </div>
 
       <!-- Center Digital Traffic Telemetry Readout (VFO-style cluster) -->
@@ -92,12 +90,12 @@
             <span class="rail-label">Book</span>
             <span class="rail-badge" id="railBookBadge">0</span>
           </button>
-          <button type="button" class="rail-btn active" id="btnRailToggleQueues" title="Toggle Traffic Queues &amp; Books Panel (Alt+Q)">
+          <button type="button" class="rail-btn" id="btnRailToggleQueues" title="Toggle Traffic Queues &amp; Books Panel (Alt+Q)">
             <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
             <span class="rail-label">Queues</span>
             <span class="rail-badge" id="railPendingBadge">0</span>
           </button>
-          <button type="button" class="rail-btn active" id="btnRailToggleDetail" title="Toggle Radiogram Inspector &amp; Logs Panel (Alt+D)">
+          <button type="button" class="rail-btn" id="btnRailToggleDetail" title="Toggle Radiogram Inspector &amp; Logs Panel (Alt+D)">
             <svg viewBox="0 0 24 24"><path d="M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
             <span class="rail-label">Inspector</span>
           </button>
@@ -110,15 +108,18 @@
             <span class="rail-label">Sync</span>
           </button>
         </div>
-        <div class="rail-group">
-          <button type="button" class="rail-btn" id="btnRailPanels" title="Workspace Panels &amp; Dock Positions (Alt+L)">
-            <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-            <span class="rail-label">Panels</span>
-          </button>
-          <button type="button" class="rail-btn" id="btnRailPrefs" title="Preferences (Ctrl+,)">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            <span class="rail-label">Prefs</span>
-          </button>
+        <div class="rail-bottom">
+          <div class="rail-group rail-suite-group hidden" id="suiteAppSwitcher" role="group" aria-label="Other W5CDN Tools"></div>
+          <div class="rail-group">
+            <button type="button" class="rail-btn" id="btnRailPanels" title="Workspace Panels &amp; Dock Positions (Alt+L)">
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+              <span class="rail-label">Panels</span>
+            </button>
+            <button type="button" class="rail-btn" id="btnRailPrefs" title="Preferences (Ctrl+,)">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span class="rail-label">Prefs</span>
+            </button>
+          </div>
         </div>
       </nav>
 
@@ -386,7 +387,7 @@
               <label for="rgDirection">Direction</label>
               <select id="rgDirection" class="input">
                 <option value="INBOUND">Inbound (Received)</option>
-                <option value="ORIGINATED">Originated (Local)</option>
+                <option value="ORIGINATED">Outbound (Originated)</option>
                 <option value="RELAY">Relay</option>
               </select>
             </div>
@@ -649,21 +650,25 @@
     </div>
   </div>
 
-  <!-- Modal: Preferences (Full Parity with W5CDN Net Logger & RadioPlanner) -->
+  <!-- Modal: Preferences (Vertical Category Nav & Views) -->
   <div class="modal-backdrop hidden" id="settingsModal">
-    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal modal-lg modal-prefs" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-header">
         <h2 id="settingsTitle">Preferences</h2>
         <button type="button" class="btn btn-ghost btn-sm" id="btnCancelPrefsTop">✕</button>
       </div>
-      <div class="tabs-bar" role="tablist">
-        <button type="button" role="tab" class="tab-btn active" data-pref-tab="appearance">Appearance &amp; Fonts</button>
-        <button type="button" role="tab" class="tab-btn" data-pref-tab="operator">Operator, QRZ &amp; Folders</button>
-        <button type="button" role="tab" class="tab-btn" data-pref-tab="digital">Packet / Winlink</button>
-        <button type="button" role="tab" class="tab-btn" data-pref-tab="system">Backup &amp; Updates</button>
-      </div>
       <form id="settingsForm">
-        <div class="modal-body">
+        <div class="prefs-layout">
+          <nav class="prefs-nav" role="tablist" aria-orientation="vertical" aria-label="Preference Categories">
+            <button type="button" role="tab" class="prefs-nav-btn active" data-pref-tab="appearance">Appearance &amp; Fonts</button>
+            <button type="button" role="tab" class="prefs-nav-btn" data-pref-tab="operator">Operator/Station</button>
+            <button type="button" role="tab" class="prefs-nav-btn" data-pref-tab="nts">NTS / Radiograms</button>
+            <button type="button" role="tab" class="prefs-nav-btn" data-pref-tab="qrz">QRZ Lookup</button>
+            <button type="button" role="tab" class="prefs-nav-btn" data-pref-tab="digital">Packet / Winlink</button>
+            <button type="button" role="tab" class="prefs-nav-btn" data-pref-tab="backup">Backup &amp; Restore</button>
+            <button type="button" role="tab" class="prefs-nav-btn" data-pref-tab="updates">Updates</button>
+          </nav>
+          <div class="modal-body prefs-body">
           <!-- Tab 1: Appearance & Fonts (All 9 Themes + Slider Tooltips) -->
           <div id="prefTabAppearance" style="display:flex; flex-direction:column; gap:12px;">
             <div class="field">
@@ -832,18 +837,14 @@
             </div>
           </div>
 
-          <!-- Tab 2: Operator, QRZ & Folders -->
+          <!-- Tab 2: Operator/Station -->
           <div id="prefTabOperator" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
-            <!-- Group 1: Shared Suite Profile (All 3 Apps) -->
             <div class="card-box" style="gap:10px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <div>
-                  <div style="font-weight:700;">1. W5CDN Suite Shared Station &amp; Lookup Profile</div>
-                  <div class="muted-small">Synchronized automatically across Net Logger, NTS Traffic Manager, and RadioPlanner via <code class="mono">W5CDN/shared/config.txt</code>.</div>
-                </div>
-                <span class="pill mono" style="border-color:var(--accent-blue); color:var(--accent-blue);">ALL 3 APPS • Net Logger • NTS • RadioPlanner</span>
+              <div>
+                <div style="font-weight:700;">Operator/Station</div>
+                <div class="muted-small">Default operator callsign, station identification, and home location.</div>
               </div>
-              <div class="grid-4">
+              <div class="grid-3">
                 <div class="field">
                   <label for="setOpCall">
                     <span>Operator Callsign</span>
@@ -859,35 +860,30 @@
                   <label for="setOpQth">Default Place of Origin / QTH</label>
                   <input id="setOpQth" class="input" placeholder="TYLER, TX" />
                 </div>
+              </div>
+              <div class="grid-3">
                 <div class="field">
                   <label for="setHomeGrid">Home Grid Square</label>
                   <input id="setHomeGrid" class="input mono" placeholder="EM22" />
                 </div>
-              </div>
-              <div class="grid-3">
                 <div class="field">
-                  <label for="setHomeCounty">Home County (Skywarn / NWS)</label>
+                  <label for="setHomeCounty">Home County</label>
                   <input id="setHomeCounty" class="input" placeholder="Smith" />
                 </div>
                 <div class="field">
                   <label for="setHomeState">Home State (2-Letter)</label>
                   <input id="setHomeState" class="input mono" maxlength="2" placeholder="TX" />
                 </div>
-                <div class="field">
-                  <label for="setLookupCacheTtl">Callsign Lookup Cache TTL (Days)</label>
-                  <input id="setLookupCacheTtl" type="number" min="1" max="365" class="input mono" value="30" />
-                </div>
               </div>
             </div>
+          </div>
 
-            <!-- Group 2: NTS Traffic Manager & Radiogram Defaults -->
+          <!-- Tab 3: NTS / Radiograms -->
+          <div id="prefTabNts" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
             <div class="card-box" style="gap:10px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-                <div>
-                  <div style="font-weight:700;">2. NTS Traffic Manager &amp; Radiogram Defaults</div>
-                  <div class="muted-small">Applies to W5CDN NTS Traffic Manager and Net Logger's ARRL Radiograms panel.</div>
-                </div>
-                <span class="pill mono" style="border-color:var(--accent-emerald); color:var(--accent-emerald);">NTS Traffic Manager • Net Logger Radiograms</span>
+              <div>
+                <div style="font-weight:700;">NTS Traffic &amp; Radiogram Defaults</div>
+                <div class="muted-small">Default message numbering, precedence, handling instructions, print layout, and radiograms folder sync settings.</div>
               </div>
               <div class="grid-4">
                 <div class="field">
@@ -919,28 +915,42 @@
               </div>
               <div class="grid-2">
                 <div class="field">
-                  <label for="setRgDir">Synced Radiograms Folder (shared with W5CDN Net Logger)</label>
+                  <label for="setRgDir">Radiograms Folder</label>
                   <div class="secret-row">
                     <input id="setRgDir" class="input mono" style="flex:1;" />
                     <button type="button" class="btn btn-sm" id="btnPickFolder">Browse...</button>
                   </div>
                 </div>
                 <div class="field">
-                  <label for="setAutoSyncSec">Shared Folder Auto-Import Poll (Seconds, 0 = Off)</label>
+                  <label for="setAutoSyncSec">Folder Auto-Import Poll (Seconds, 0 = Off)</label>
                   <input id="setAutoSyncSec" type="number" min="0" max="3600" class="input mono" value="30" />
                 </div>
               </div>
             </div>
 
-            <!-- Group 3: QRZ.com XML API Credentials (Shared across all 3 apps) -->
+            <div class="card-box">
+              <div style="font-weight:700;">Data Directory &amp; Disk Sync</div>
+              <div class="muted-small">
+                Radiograms are stored as plain-text <code>.txt</code> files. Click <strong>Sync Radiograms from Disk</strong> to import any new files immediately.
+              </div>
+              <div class="mono muted-small" id="dataDirPath" style="word-break:break-all;">--</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-sm" id="btnOpenDataFolder">📂 Open Data Folder</button>
+                <button type="button" class="btn btn-sm" id="btnReloadSharedFolder">↻ Sync Radiograms from Disk</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: QRZ Lookup -->
+          <div id="prefTabQrz" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
             <div class="card-box" style="gap:10px;">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <div>
-                  <div style="font-weight:700;">3. QRZ.com XML API Credentials</div>
-                  <div class="muted-small">Stored locally in SQLite (with configurable operator cache TTL). Falls back to Callook.info if blank or offline.</div>
+                  <div style="font-weight:700;">QRZ.com XML API Credentials</div>
+                  <div class="muted-small">Stored locally in SQLite. Falls back to Callook.info if blank or offline.</div>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px;">
-                  <span class="pill mono">ALL 3 APPS</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="qrz-status-pill unverified" id="qrzStatusPill">Unverified</span>
                   <button type="button" class="btn btn-sm" id="btnTestQrz">Test QRZ Login</button>
                 </div>
               </div>
@@ -962,6 +972,13 @@
                 <input type="checkbox" id="setClearQrzPass" />
                 Clear saved QRZ password from local preferences
               </label>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="setLookupCacheTtl">Callsign Lookup Cache TTL (Days)</label>
+                  <input id="setLookupCacheTtl" type="number" min="1" max="365" class="input mono" value="30" />
+                  <span class="muted-small">How long resolved callsign lookups remain cached locally before refreshing.</span>
+                </div>
+              </div>
               <div id="qrzTestBanner" class="status-banner hidden"></div>
             </div>
           </div>
@@ -1079,21 +1096,8 @@
             </div>
           </div>
 
-          <!-- Tab 4: Backup, Restore & Application Updates (Parity with Net Logger & RadioPlanner) -->
-          <div id="prefTabSystem" class="hidden" style="display:flex; flex-direction:column; gap:11px;">
-            <div class="section-cap">W5CDN Suite Shared Folder &amp; Data Directory</div>
-            <div class="card-box">
-              <div class="muted-small">
-                Radiograms created in <strong>W5CDN Net Logger</strong> or <strong>W5CDN NTS Traffic Manager</strong> are shared as plain-text <code>.txt</code> files. Click <strong>Sync Shared Radiograms</strong> to import any new files from disk.
-              </div>
-              <div class="mono muted-small" id="dataDirPath" style="word-break:break-all;">--</div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm" id="btnOpenDataFolder">📂 Open Data Folder</button>
-                <button type="button" class="btn btn-sm" id="btnReloadSharedFolder">↻ Sync Shared Radiograms from Disk</button>
-              </div>
-            </div>
-
-            <div class="section-cap">Database &amp; Radiograms Backup Archive (.zip)</div>
+          <!-- Tab 6: Backup & Restore -->
+          <div id="prefTabBackup" class="hidden" style="display:flex; flex-direction:column; gap:11px;">
             <div class="card-box" style="flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap;">
               <div>
                 <div style="font-weight:700;">Backup &amp; Restore Archive (.zip / .db)</div>
@@ -1104,14 +1108,15 @@
                 <button type="button" class="btn btn-amber btn-sm" id="btnRestoreBackup">⬆ Restore Backup</button>
               </div>
             </div>
+          </div>
 
-            <div class="section-cap">Application Updates</div>
+          <!-- Tab 7: Application Updates -->
+          <div id="prefTabUpdates" class="hidden" style="display:flex; flex-direction:column; gap:11px;">
             <div class="card-box" id="updateSectionCard">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <span style="font-weight:700;">W5CDN NTS Traffic Manager</span>
-                  <span class="pill pill-mono" id="updateVersionPill">v0.3.0</span>
-                  <span class="pill pill-mono" id="updateModePill">source</span>
+                  <span style="font-weight:700;">Application Updates</span>
+                  <span class="pill pill-mono" id="updateVersionPill">v0.4.0</span>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                   <button type="button" class="btn btn-sm" id="btnCheckUpdate">Check for Updates</button>
@@ -1120,8 +1125,9 @@
                 </div>
               </div>
               <div id="updateStatusText" class="muted-small">Click "Check for Updates" to query GitHub Releases (offline-safe).</div>
-              <pre id="updateReleaseNotes" class="rg-preview hidden" style="max-height:115px; overflow:auto;"></pre>
+              <pre id="updateReleaseNotes" class="rg-preview hidden" style="max-height:220px; overflow:auto;"></pre>
             </div>
+          </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -1154,8 +1160,32 @@
           <div class="shortcut-item"><span>Close Active Modal</span><span class="kbd">Esc</span></div>
         </div>
       </div>
-      <div class="modal-footer">
+      <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn btn-sm" id="btnHelpReportBug">Report a Bug on GitHub ↗</button>
         <button type="button" class="btn btn-primary" data-close="shortcutsModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Persistent Error Acknowledgement & GitHub Bug Report -->
+  <div class="modal-backdrop error-alert-backdrop hidden" id="errorAlertBackdrop">
+    <div class="modal error-alert-modal" role="alertdialog" aria-modal="true" aria-labelledby="errorAlertTitle" aria-describedby="errorAlertMessage">
+      <div class="modal-header error-alert-header">
+        <h2 id="errorAlertTitle">Error</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnErrorCloseTop" aria-label="Dismiss error">✕</button>
+      </div>
+      <div class="modal-body">
+        <pre class="error-detail-box mono" id="errorAlertMessage"></pre>
+        <div class="muted-small">
+          Copy the error details above or open a pre-filled GitHub issue (passwords and API keys are automatically redacted).
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btnErrorCopy">Copy Error</button>
+          <button type="button" class="btn btn-sm" id="btnErrorReportBug">Report Bug on GitHub ↗</button>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btnErrorDismiss">OK</button>
       </div>
     </div>
   </div>

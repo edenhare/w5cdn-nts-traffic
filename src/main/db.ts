@@ -57,6 +57,7 @@ import type {
   HandlingLogEntry,
   MonthlySarStats,
   OperatorCacheEntry,
+  QrzVerificationStatus,
   QueueCounts,
   QueueView,
   Radiogram,
@@ -65,7 +66,32 @@ import type {
   SettingsUpdatePatch,
 } from "../shared/types";
 
-export const APP_VERSION = "0.3.0";
+interface SharedQrzCredentialsPayload {
+  qrz_user: string;
+  qrz_pass: string;
+  qrz_status: QrzVerificationStatus;
+  updated_at: string;
+}
+
+interface SharedDigitalRoutingPayload {
+  packet_enabled: boolean;
+  winlink_enabled: boolean;
+  method: DigitalMethod;
+  default_to: string;
+  bpq_host: string;
+  bpq_port: number;
+  bpq_bbs_cmd: string;
+  bpq_user: string;
+  bpq_pass: string;
+  bpq_nts_type: BpqNtsType;
+  bpq_wl_prefix: string;
+  bpq_webmail_url: string;
+  pat_url: string;
+  outbox_dir: string;
+  updated_at: string;
+}
+
+export const APP_VERSION = "0.4.0";
 export const APP_NAME = "W5CDN NTS Traffic Manager";
 export const UPDATE_REPO = "edenhare/w5cdn-nts-traffic";
 
@@ -354,11 +380,145 @@ export class TrafficDatabase {
     return Object.fromEntries(rows.map((r) => [r.key, r.value]));
   }
 
+  private getSharedDigitalConfigPath(): string {
+    return path.join(path.dirname(this.defaultRadiogramsDir), "digital-routing.json");
+  }
+
+  private readSharedDigitalRouting(): SharedDigitalRoutingPayload | null {
+    const filePath = this.getSharedDigitalConfigPath();
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    try {
+      const raw = JSON.parse(fs.readFileSync(filePath, "utf-8")) as Record<string, unknown>;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      const rawMethod = String(raw.method || "bpq_telnet").trim().toLowerCase();
+      const method: DigitalMethod =
+        rawMethod === "pat" || rawMethod === "outbox" ? rawMethod : "bpq_telnet";
+      const parsedPort = Number.parseInt(String(raw.bpq_port ?? 8010), 10);
+      return {
+        packet_enabled: Boolean(raw.packet_enabled),
+        winlink_enabled: Boolean(raw.winlink_enabled),
+        method,
+        default_to: cleanSingleLine(String(raw.default_to ?? ""), 120),
+        bpq_host: cleanSingleLine(String(raw.bpq_host ?? ""), 120),
+        bpq_port: Number.isFinite(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 8010,
+        bpq_bbs_cmd: cleanUpper(String(raw.bpq_bbs_cmd ?? "BBS"), 32),
+        bpq_user: cleanSingleLine(String(raw.bpq_user ?? ""), 40),
+        bpq_pass: String(raw.bpq_pass ?? "").replace(/[\x00\r\n]/g, ""),
+        bpq_nts_type: String(raw.bpq_nts_type ?? "SP").toUpperCase() === "ST" ? "ST" : "SP",
+        bpq_wl_prefix: cleanUpper(String(raw.bpq_wl_prefix ?? "RMS:"), 16),
+        bpq_webmail_url: cleanSingleLine(String(raw.bpq_webmail_url ?? ""), 240),
+        pat_url: cleanSingleLine(String(raw.pat_url ?? ""), 240),
+        outbox_dir: cleanSingleLine(String(raw.outbox_dir ?? ""), 400),
+        updated_at: String(raw.updated_at ?? "").trim(),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private writeSharedDigitalRouting(payload: SharedDigitalRoutingPayload): void {
+    const filePath = this.getSharedDigitalConfigPath();
+    if (!filePath) return;
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + "\n", "utf-8");
+      try {
+        if (process.platform !== "win32") fs.chmodSync(tmp, 0o600);
+      } catch {
+        // ignore chmod errors on non-POSIX mounts
+      }
+      fs.renameSync(tmp, filePath);
+    } catch {
+      // non-fatal if shared dir is read-only
+    }
+  }
+
+  private shouldUseSharedDigital(
+    shared: SharedDigitalRoutingPayload | null,
+    localUpdatedAt: string
+  ): boolean {
+    if (!shared) return false;
+    if (!localUpdatedAt) return true;
+    return Boolean(shared.updated_at && shared.updated_at > localUpdatedAt);
+  }
+
+  private normalizeQrzStatus(raw: unknown): QrzVerificationStatus {
+    const s = String(raw || "").trim().toLowerCase();
+    if (s === "verified") return "verified";
+    if (s === "invalid" || s === "failed") return "invalid";
+    return "unverified";
+  }
+
+  private getSharedQrzConfigPath(): string {
+    return path.join(path.dirname(this.defaultRadiogramsDir), "qrz-credentials.json");
+  }
+
+  private readSharedQrzCredentials(): SharedQrzCredentialsPayload | null {
+    const filePath = this.getSharedQrzConfigPath();
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    try {
+      const raw = JSON.parse(fs.readFileSync(filePath, "utf-8")) as Record<string, unknown>;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      return {
+        qrz_user: cleanSingleLine(String(raw.qrz_user ?? ""), 120),
+        qrz_pass: typeof raw.qrz_pass === "string" ? raw.qrz_pass.replace(/[\x00\r\n]/g, "").slice(0, 200) : "",
+        qrz_status: this.normalizeQrzStatus(raw.qrz_status),
+        updated_at: String(raw.updated_at ?? "").trim(),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  private writeSharedQrzCredentials(payload: SharedQrzCredentialsPayload): void {
+    const filePath = this.getSharedQrzConfigPath();
+    if (!filePath) return;
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + "\n", "utf-8");
+      try {
+        if (process.platform !== "win32") fs.chmodSync(tmp, 0o600);
+      } catch {
+        // ignore chmod errors on non-POSIX mounts
+      }
+      fs.renameSync(tmp, filePath);
+    } catch {
+      // non-fatal if shared dir is read-only
+    }
+  }
+
+  private shouldUseSharedQrz(
+    shared: SharedQrzCredentialsPayload | null,
+    localUpdatedAt: string
+  ): boolean {
+    if (!shared || !shared.updated_at) return false;
+    if (!localUpdatedAt) return true;
+    return shared.updated_at > localUpdatedAt;
+  }
+
   /**
    * Gets secret.
    * @param key — key input parameter.
    */
   getSecret(key: "qrz_pass" | "dig_bpq_pass"): string {
+    if (key === "dig_bpq_pass") {
+      const map = this.getRawSettingsMap();
+      const shared = this.readSharedDigitalRouting();
+      if (this.shouldUseSharedDigital(shared, map.digital_routing_updated_at || "")) {
+        return shared?.bpq_pass || "";
+      }
+      return map.dig_bpq_pass || "";
+    }
+    if (key === "qrz_pass") {
+      const map = this.getRawSettingsMap();
+      const shared = this.readSharedQrzCredentials();
+      if (this.shouldUseSharedQrz(shared, map.qrz_updated_at || "")) {
+        return shared?.qrz_pass || "";
+      }
+      return map.qrz_pass || "";
+    }
     const row = this.queryOne<{ value: string }>("SELECT value FROM settings WHERE key = ?", [key]);
     return row?.value || "";
   }
@@ -372,8 +532,24 @@ export class TrafficDatabase {
     const ttlDays = Number.parseInt(map.lookup_cache_ttl_days || "30", 10);
     const syncSec = Number.parseInt(map.auto_sync_interval_sec || "30", 10);
     const bpqPort = Number.parseInt(map.dig_bpq_port || "8010", 10);
-    const qrzUser = map.qrz_user || "";
-    const qrzPassSet = Boolean(map.qrz_pass);
+    const sharedQrz = this.readSharedQrzCredentials();
+    const useSharedQrz = this.shouldUseSharedQrz(sharedQrz, map.qrz_updated_at || "");
+    const qrzUser = useSharedQrz && sharedQrz ? sharedQrz.qrz_user : map.qrz_user || "";
+    const qrzPass = useSharedQrz && sharedQrz ? sharedQrz.qrz_pass : map.qrz_pass || "";
+    const qrzPassSet = Boolean(qrzPass);
+    const qrzConfigured = Boolean(qrzUser && qrzPassSet);
+    const rawQrzStatus: QrzVerificationStatus =
+      useSharedQrz && sharedQrz
+        ? sharedQrz.qrz_status
+        : map.qrz_status
+          ? this.normalizeQrzStatus(map.qrz_status)
+          : map.qrz_verified === "1"
+            ? "verified"
+            : "unverified";
+    const qrzStatus: QrzVerificationStatus =
+      rawQrzStatus === "verified" && !qrzConfigured ? "unverified" : rawQrzStatus;
+    const sharedDigital = this.readSharedDigitalRouting();
+    const useSharedDigital = this.shouldUseSharedDigital(sharedDigital, map.digital_routing_updated_at || "");
     return {
       app_version: APP_VERSION,
       install_mode: detectInstallMode(),
@@ -399,24 +575,43 @@ export class TrafficDatabase {
       next_msg_number: Number.isFinite(nextNum) && nextNum > 0 ? nextNum : 1,
       qrz_user: qrzUser,
       qrz_pass_set: qrzPassSet,
-      qrz_configured: Boolean(qrzUser && qrzPassSet),
+      qrz_configured: qrzConfigured,
+      qrz_status: qrzStatus,
+      qrz_verified: Boolean(qrzConfigured && qrzStatus === "verified"),
       preference_groups: SUITE_PREFERENCE_GROUPS,
-      digital: {
-        packet_enabled: map.dig_packet_enabled === "1",
-        winlink_enabled: map.dig_winlink_enabled === "1",
-        method: (map.dig_method as DigitalMethod) || "bpq_telnet",
-        default_to: map.dig_default_to || "",
-        bpq_host: map.dig_bpq_host || "",
-        bpq_port: Number.isFinite(bpqPort) && bpqPort > 0 && bpqPort <= 65535 ? bpqPort : 8010,
-        bpq_bbs_cmd: map.dig_bpq_bbs_cmd ?? "BBS",
-        bpq_user: map.dig_bpq_user || "",
-        bpq_pass_set: Boolean(map.dig_bpq_pass),
-        bpq_nts_type: (map.dig_bpq_nts_type as BpqNtsType) === "ST" ? "ST" : "SP",
-        bpq_wl_prefix: map.dig_bpq_wl_prefix ?? "RMS:",
-        bpq_webmail_url: map.dig_bpq_webmail_url || "",
-        pat_url: map.dig_pat_url || "",
-        outbox_dir: map.dig_outbox_dir || this.defaultOutboxDir,
-      },
+      digital: useSharedDigital && sharedDigital
+        ? {
+            packet_enabled: sharedDigital.packet_enabled,
+            winlink_enabled: sharedDigital.winlink_enabled,
+            method: sharedDigital.method,
+            default_to: sharedDigital.default_to,
+            bpq_host: sharedDigital.bpq_host,
+            bpq_port: sharedDigital.bpq_port,
+            bpq_bbs_cmd: sharedDigital.bpq_bbs_cmd,
+            bpq_user: sharedDigital.bpq_user,
+            bpq_pass_set: Boolean(sharedDigital.bpq_pass),
+            bpq_nts_type: sharedDigital.bpq_nts_type,
+            bpq_wl_prefix: sharedDigital.bpq_wl_prefix,
+            bpq_webmail_url: sharedDigital.bpq_webmail_url,
+            pat_url: sharedDigital.pat_url,
+            outbox_dir: sharedDigital.outbox_dir || this.defaultOutboxDir,
+          }
+        : {
+            packet_enabled: map.dig_packet_enabled === "1",
+            winlink_enabled: map.dig_winlink_enabled === "1",
+            method: (map.dig_method as DigitalMethod) || "bpq_telnet",
+            default_to: map.dig_default_to || "",
+            bpq_host: map.dig_bpq_host || "",
+            bpq_port: Number.isFinite(bpqPort) && bpqPort > 0 && bpqPort <= 65535 ? bpqPort : 8010,
+            bpq_bbs_cmd: map.dig_bpq_bbs_cmd ?? "BBS",
+            bpq_user: map.dig_bpq_user || "",
+            bpq_pass_set: Boolean(map.dig_bpq_pass),
+            bpq_nts_type: (map.dig_bpq_nts_type as BpqNtsType) === "ST" ? "ST" : "SP",
+            bpq_wl_prefix: map.dig_bpq_wl_prefix ?? "RMS:",
+            bpq_webmail_url: map.dig_bpq_webmail_url || "",
+            pat_url: map.dig_pat_url || "",
+            outbox_dir: map.dig_outbox_dir || this.defaultOutboxDir,
+          },
     };
   }
 
@@ -433,10 +628,40 @@ export class TrafficDatabase {
   }
 
   /**
+   * Persists whether the saved QRZ XML credentials have been verified (or failed/invalid) and syncs across W5CDN apps.
+   * @param verified — verified status flag.
+   */
+  setQrzVerified(verified: boolean): void {
+    const now = utcNowIso();
+    const cur = this.getSettings();
+    const curPass = this.getSecret("qrz_pass");
+    const nextStatus: QrzVerificationStatus = verified ? "verified" : "invalid";
+    this.setSetting("qrz_user", cur.qrz_user);
+    this.setSetting("qrz_pass", curPass);
+    this.setSetting("qrz_status", nextStatus);
+    this.setSetting("qrz_verified", verified ? "1" : "0");
+    this.setSetting("qrz_updated_at", now);
+    this.persist();
+    this.writeSharedQrzCredentials({
+      qrz_user: cur.qrz_user,
+      qrz_pass: curPass,
+      qrz_status: nextStatus,
+      updated_at: now,
+    });
+  }
+
+  /**
    * Updates settings.
    * @param patch — patch input parameter.
    */
   updateSettings(patch: SettingsUpdatePatch): AppSettings {
+    const prevEffSettings = this.getSettings();
+    const prevQrzUser = (prevEffSettings.qrz_user || "").trim();
+    const prevQrzPass = this.getSecret("qrz_pass");
+    let nextQrzUser = prevQrzUser;
+    let nextQrzPass = prevQrzPass;
+    let qrzTouched = false;
+    let qrzCredsChanged = false;
     if (patch.operator_call !== undefined) {
       this.setSetting("operator_call", cleanUpper(patch.operator_call, 24) || "W5CDN");
     }
@@ -486,36 +711,127 @@ export class TrafficDatabase {
       this.setSetting("next_msg_number", String(Math.floor(patch.next_msg_number)));
     }
     if (patch.qrz_user !== undefined) {
-      this.setSetting("qrz_user", cleanUpper(patch.qrz_user, 32));
+      nextQrzUser = cleanUpper(patch.qrz_user, 32);
+      if (nextQrzUser !== prevQrzUser) qrzCredsChanged = true;
+      this.setSetting("qrz_user", nextQrzUser);
+      qrzTouched = true;
     }
     if (patch.clear_qrz_pass) {
+      if (prevQrzPass) qrzCredsChanged = true;
+      nextQrzPass = "";
       this.setSetting("qrz_pass", "");
+      qrzTouched = true;
     } else if (patch.qrz_pass) {
+      if (patch.qrz_pass !== prevQrzPass) qrzCredsChanged = true;
+      nextQrzPass = patch.qrz_pass;
       this.setSetting("qrz_pass", patch.qrz_pass);
+      qrzTouched = true;
+    }
+    if (qrzCredsChanged) {
+      const now = utcNowIso();
+      this.setSetting("qrz_user", nextQrzUser);
+      this.setSetting("qrz_pass", nextQrzPass);
+      this.setSetting("qrz_status", "unverified");
+      this.setSetting("qrz_verified", "0");
+      this.setSetting("qrz_updated_at", now);
+      this.writeSharedQrzCredentials({
+        qrz_user: nextQrzUser,
+        qrz_pass: nextQrzPass,
+        qrz_status: "unverified",
+        updated_at: now,
+      });
+    } else if (qrzTouched && !fs.existsSync(this.getSharedQrzConfigPath()) && (nextQrzUser || nextQrzPass)) {
+      const now = utcNowIso();
+      this.setSetting("qrz_updated_at", now);
+      this.writeSharedQrzCredentials({
+        qrz_user: nextQrzUser,
+        qrz_pass: nextQrzPass,
+        qrz_status: prevEffSettings.qrz_status,
+        updated_at: now,
+      });
     }
 
     if (patch.digital) {
+      const prevEff = this.getSettings().digital;
+      const prevPass = this.getSecret("dig_bpq_pass");
+      const prevSnapshot: SharedDigitalRoutingPayload = {
+        packet_enabled: prevEff.packet_enabled,
+        winlink_enabled: prevEff.winlink_enabled,
+        method: prevEff.method,
+        default_to: prevEff.default_to,
+        bpq_host: prevEff.bpq_host,
+        bpq_port: prevEff.bpq_port,
+        bpq_bbs_cmd: prevEff.bpq_bbs_cmd,
+        bpq_user: prevEff.bpq_user,
+        bpq_pass: prevPass,
+        bpq_nts_type: prevEff.bpq_nts_type,
+        bpq_wl_prefix: prevEff.bpq_wl_prefix,
+        bpq_webmail_url: prevEff.bpq_webmail_url,
+        pat_url: prevEff.pat_url,
+        outbox_dir: prevEff.outbox_dir,
+        updated_at: "",
+      };
+
       const d = patch.digital;
-      if (d.packet_enabled !== undefined) this.setSetting("dig_packet_enabled", d.packet_enabled ? "1" : "0");
-      if (d.winlink_enabled !== undefined) this.setSetting("dig_winlink_enabled", d.winlink_enabled ? "1" : "0");
-      if (d.method !== undefined) this.setSetting("dig_method", d.method);
-      if (d.default_to !== undefined) this.setSetting("dig_default_to", d.default_to.trim());
-      if (d.bpq_host !== undefined) this.setSetting("dig_bpq_host", d.bpq_host.trim());
-      if (d.bpq_port !== undefined && Number.isFinite(d.bpq_port)) {
-        this.setSetting("dig_bpq_port", String(Math.min(65535, Math.max(1, Math.round(d.bpq_port)))));
+      const nextPacket = d.packet_enabled !== undefined ? Boolean(d.packet_enabled) : prevEff.packet_enabled;
+      const nextWinlink = d.winlink_enabled !== undefined ? Boolean(d.winlink_enabled) : prevEff.winlink_enabled;
+      const nextMethod: DigitalMethod = d.method !== undefined ? d.method : prevEff.method;
+      const nextDefaultTo = d.default_to !== undefined ? d.default_to.trim() : prevEff.default_to;
+      const nextBpqHost = d.bpq_host !== undefined ? d.bpq_host.trim() : prevEff.bpq_host;
+      const nextBpqPort =
+        d.bpq_port !== undefined && Number.isFinite(d.bpq_port)
+          ? Math.min(65535, Math.max(1, Math.round(d.bpq_port)))
+          : prevEff.bpq_port;
+      const nextBpqCmd = d.bpq_bbs_cmd !== undefined ? cleanUpper(d.bpq_bbs_cmd, 32) : prevEff.bpq_bbs_cmd;
+      const nextBpqUser = d.bpq_user !== undefined ? d.bpq_user.trim() : prevEff.bpq_user;
+      const nextBpqPass = d.clear_bpq_pass ? "" : d.bpq_pass ? d.bpq_pass : prevPass;
+      const nextBpqNtsType: BpqNtsType =
+        d.bpq_nts_type !== undefined ? (d.bpq_nts_type === "ST" ? "ST" : "SP") : prevEff.bpq_nts_type;
+      const nextBpqWlPrefix =
+        d.bpq_wl_prefix !== undefined ? cleanUpper(d.bpq_wl_prefix, 16) : prevEff.bpq_wl_prefix;
+      const nextBpqWebmail =
+        d.bpq_webmail_url !== undefined ? d.bpq_webmail_url.trim() : prevEff.bpq_webmail_url;
+      const nextPatUrl = d.pat_url !== undefined ? d.pat_url.trim() : prevEff.pat_url;
+      const nextOutboxDir = d.outbox_dir !== undefined ? d.outbox_dir.trim() : prevEff.outbox_dir;
+
+      this.setSetting("dig_packet_enabled", nextPacket ? "1" : "0");
+      this.setSetting("dig_winlink_enabled", nextWinlink ? "1" : "0");
+      this.setSetting("dig_method", nextMethod);
+      this.setSetting("dig_default_to", nextDefaultTo);
+      this.setSetting("dig_bpq_host", nextBpqHost);
+      this.setSetting("dig_bpq_port", String(nextBpqPort));
+      this.setSetting("dig_bpq_bbs_cmd", nextBpqCmd);
+      this.setSetting("dig_bpq_user", nextBpqUser);
+      this.setSetting("dig_bpq_pass", nextBpqPass);
+      this.setSetting("dig_bpq_nts_type", nextBpqNtsType);
+      this.setSetting("dig_bpq_wl_prefix", nextBpqWlPrefix);
+      this.setSetting("dig_bpq_webmail_url", nextBpqWebmail);
+      this.setSetting("dig_pat_url", nextPatUrl);
+      this.setSetting("dig_outbox_dir", nextOutboxDir);
+
+      const nextSnapshot: SharedDigitalRoutingPayload = {
+        packet_enabled: nextPacket,
+        winlink_enabled: nextWinlink,
+        method: nextMethod,
+        default_to: nextDefaultTo,
+        bpq_host: nextBpqHost,
+        bpq_port: nextBpqPort,
+        bpq_bbs_cmd: nextBpqCmd,
+        bpq_user: nextBpqUser,
+        bpq_pass: nextBpqPass,
+        bpq_nts_type: nextBpqNtsType,
+        bpq_wl_prefix: nextBpqWlPrefix,
+        bpq_webmail_url: nextBpqWebmail,
+        pat_url: nextPatUrl,
+        outbox_dir: nextOutboxDir,
+        updated_at: "",
+      };
+      const changed = JSON.stringify(prevSnapshot) !== JSON.stringify(nextSnapshot);
+      if (changed || !fs.existsSync(this.getSharedDigitalConfigPath())) {
+        const now = utcNowIso();
+        this.setSetting("digital_routing_updated_at", now);
+        this.writeSharedDigitalRouting({ ...nextSnapshot, updated_at: now });
       }
-      if (d.bpq_bbs_cmd !== undefined) this.setSetting("dig_bpq_bbs_cmd", cleanUpper(d.bpq_bbs_cmd, 32));
-      if (d.bpq_user !== undefined) this.setSetting("dig_bpq_user", d.bpq_user.trim());
-      if (d.clear_bpq_pass) {
-        this.setSetting("dig_bpq_pass", "");
-      } else if (d.bpq_pass) {
-        this.setSetting("dig_bpq_pass", d.bpq_pass);
-      }
-      if (d.bpq_nts_type !== undefined) this.setSetting("dig_bpq_nts_type", d.bpq_nts_type === "ST" ? "ST" : "SP");
-      if (d.bpq_wl_prefix !== undefined) this.setSetting("dig_bpq_wl_prefix", cleanUpper(d.bpq_wl_prefix, 16));
-      if (d.bpq_webmail_url !== undefined) this.setSetting("dig_bpq_webmail_url", d.bpq_webmail_url.trim());
-      if (d.pat_url !== undefined) this.setSetting("dig_pat_url", d.pat_url.trim());
-      if (d.outbox_dir !== undefined) this.setSetting("dig_outbox_dir", d.outbox_dir.trim());
     }
     this.persist();
     const updated = this.getSettings();
@@ -632,7 +948,43 @@ export class TrafficDatabase {
     this.db.close();
     this.db = candidate;
     this.ensureDefaultSettings();
+    const now = utcNowIso();
+    const restoredMap = this.getRawSettingsMap();
+    this.setSetting("qrz_updated_at", now);
+    this.setSetting("digital_routing_updated_at", now);
     this.persist();
+    if (fs.existsSync(this.getSharedQrzConfigPath())) {
+      this.writeSharedQrzCredentials({
+        qrz_user: restoredMap.qrz_user || "",
+        qrz_pass: restoredMap.qrz_pass || "",
+        qrz_status: restoredMap.qrz_status
+          ? this.normalizeQrzStatus(restoredMap.qrz_status)
+          : restoredMap.qrz_verified === "1"
+            ? "verified"
+            : "unverified",
+        updated_at: now,
+      });
+    }
+    if (fs.existsSync(this.getSharedDigitalConfigPath())) {
+      const bpqPort = Number.parseInt(restoredMap.dig_bpq_port || "8010", 10);
+      this.writeSharedDigitalRouting({
+        packet_enabled: restoredMap.dig_packet_enabled === "1",
+        winlink_enabled: restoredMap.dig_winlink_enabled === "1",
+        method: (restoredMap.dig_method as DigitalMethod) || "bpq_telnet",
+        default_to: restoredMap.dig_default_to || "",
+        bpq_host: restoredMap.dig_bpq_host || "",
+        bpq_port: Number.isFinite(bpqPort) && bpqPort > 0 && bpqPort <= 65535 ? bpqPort : 8010,
+        bpq_bbs_cmd: restoredMap.dig_bpq_bbs_cmd ?? "BBS",
+        bpq_user: restoredMap.dig_bpq_user || "",
+        bpq_pass: restoredMap.dig_bpq_pass || "",
+        bpq_nts_type: (restoredMap.dig_bpq_nts_type as BpqNtsType) === "ST" ? "ST" : "SP",
+        bpq_wl_prefix: restoredMap.dig_bpq_wl_prefix ?? "RMS:",
+        bpq_webmail_url: restoredMap.dig_bpq_webmail_url || "",
+        pat_url: restoredMap.dig_pat_url || "",
+        outbox_dir: restoredMap.dig_outbox_dir || this.defaultOutboxDir,
+        updated_at: now,
+      });
+    }
   }
 
   async restoreBackupFromFile(backupFilePath: string): Promise<{ ok: boolean; restored_radiograms: number; message: string }> {

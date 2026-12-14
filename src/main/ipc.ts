@@ -58,6 +58,7 @@ import type {
   SettingsUpdatePatch,
   SvcTemplateKind,
 } from "../shared/types";
+import { buildGitHubBugReport } from "./bugReport";
 import { APP_NAME, APP_VERSION, type TrafficDatabase, UPDATE_REPO } from "./db";
 
 /**
@@ -93,6 +94,12 @@ export interface NtsServiceLayer {
   listSuiteApps: () => SuiteAppDiscoveryResult;
   launchSuiteApp: (targetAppId: SuiteAppId) => SuiteLaunchResult;
   setSuiteDiscoveryOptions: (patch: Partial<SuiteDiscoveryOptions>) => void;
+  buildBugReport: (opts?: { title?: string; error?: string; context?: string }) => {
+    ok: true;
+    repo: string;
+    url: string;
+    markdown: string;
+  };
 }
 
 export function createNtsServiceLayer(
@@ -107,7 +114,7 @@ export function createNtsServiceLayer(
   const lookupClient = new CallsignLookupClient(`W5CDN-NTSTraffic/${APP_VERSION}`);
   const fetchImpl = opts?.fetchImpl ?? fetch;
   const projectRoot = path.resolve(__dirname, "..", "..");
-  const sharedDir = path.resolve(db.baseDir, "..", "shared");
+  const sharedDir = path.dirname(db.getSettings().radiograms_dir);
   let suiteDiscoveryOpts: SuiteDiscoveryOptions = {
     currentAppId: "NTS",
     sharedDir,
@@ -187,9 +194,15 @@ export function createNtsServiceLayer(
     },
     testQrzLogin: async (creds?: { user?: string; pass?: string }) => {
       const s = db.getSettings();
-      const user = creds?.user !== undefined ? creds.user : s.qrz_user;
-      const pass = creds?.pass ? creds.pass : db.getSecret("qrz_pass");
-      return lookupClient.testQrzLogin(user, pass, fetchImpl);
+      const savedPass = db.getSecret("qrz_pass");
+      const user = creds?.user !== undefined ? creds.user.trim() : s.qrz_user;
+      const pass = creds?.pass ? creds.pass : savedPass;
+      const result = await lookupClient.testQrzLogin(user, pass, fetchImpl);
+      const usingSaved = user.toUpperCase() === s.qrz_user.toUpperCase() && pass === savedPass && Boolean(s.qrz_user && savedPass);
+      if (usingSaved || (!creds?.user && !creds?.pass)) {
+        db.setQrzVerified(result.ok);
+      }
+      return { ...result, qrz_verified: result.ok, qrz_status: result.ok ? "verified" : "invalid" };
     },
     testDigitalConnection: async (override?: { bpq_pass?: string }) => {
       const s = db.getSettings();
@@ -325,6 +338,16 @@ export function createNtsServiceLayer(
     setSuiteDiscoveryOptions: (patch: Partial<SuiteDiscoveryOptions>) => {
       suiteDiscoveryOpts = { ...suiteDiscoveryOpts, ...patch, currentAppId: "NTS" };
     },
+    buildBugReport: (req?: { title?: string; error?: string; context?: string }) =>
+      buildGitHubBugReport({
+        appName: APP_NAME,
+        appVersion: APP_VERSION,
+        repo: UPDATE_REPO,
+        title: req?.title,
+        errorMessage: req?.error,
+        context: req?.context,
+        logDirs: [db.baseDir],
+      }),
   };
 }
 
@@ -414,6 +437,19 @@ export function registerIpcHandlers(
   ipcMain.handle("update:apply", () => svc.applyUpdate());
   ipcMain.handle("suite:listApps", () => svc.listSuiteApps());
   ipcMain.handle("suite:launchApp", (_e, targetAppId: SuiteAppId) => svc.launchSuiteApp(targetAppId));
+  ipcMain.handle("diagnostics:bugReport", (e, req?: { title?: string; error?: string; context?: string }) => {
+    assertTrustedSender(e);
+    return svc.buildBugReport(req);
+  });
+  ipcMain.handle("diagnostics:openBugReport", async (e, req?: { title?: string; error?: string; context?: string }) => {
+    assertTrustedSender(e);
+    const report = svc.buildBugReport(req);
+    const safe = sanitizeHttpUrl(report.url);
+    if (safe) {
+      await shell.openExternal(safe);
+    }
+    return report;
+  });
 
   ipcMain.handle("lookup:callsign", (_e, callsign: string, refresh?: boolean) =>
     svc.lookupCallsign(callsign, refresh)

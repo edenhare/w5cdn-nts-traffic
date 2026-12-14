@@ -51,8 +51,8 @@ if (!isSmoke) {
 
 if (app.isPackaged && !process.env.NTS_TRAFFIC_DATA_DIR) {
   const initialPaths = resolveSuitePaths(app.getPath("appData"));
-  fs.mkdirSync(initialPaths.appDataDir, { recursive: true });
-  app.setPath("userData", initialPaths.appDataDir);
+  fs.mkdirSync(initialPaths.cacheDir, { recursive: true });
+  app.setPath("userData", initialPaths.cacheDir);
 }
 
 /**
@@ -101,6 +101,15 @@ async function createWindow(): Promise<void> {
   loadConfigFile(paths.sharedConfigPath);
 
   trafficDb = await TrafficDatabase.open(paths.dbPath, paths.sharedRadiogramsDir, paths.sharedOutboxDir);
+  const storedRg = (trafficDb.getSettings().radiograms_dir || "").trim();
+  if (
+    storedRg &&
+    paths.legacyRadiogramsDirs.some(
+      (legacy) => path.resolve(storedRg).toLowerCase() === path.resolve(legacy).toLowerCase()
+    )
+  ) {
+    trafficDb.updateSettings({ radiograms_dir: paths.sharedRadiogramsDir });
+  }
   trafficDb.importSharedRadiogramsFromFolder();
   registerIpcHandlers(
     trafficDb,

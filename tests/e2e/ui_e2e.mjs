@@ -51,6 +51,18 @@ async function run() {
 
   const mockFetch = async (input) => {
     const u = String(input);
+    if (u.includes("xmldata.qrz.com")) {
+      if (u.includes("password=badpass")) {
+        return new Response(
+          "<QRZDatabase><Session><Error>Username/password incorrect</Error></Session></QRZDatabase>",
+          { status: 200, headers: { "Content-Type": "application/xml" } }
+        );
+      }
+      return new Response(
+        "<QRZDatabase><Session><Key>E2EKEY</Key><SubExp>2027-01-01</SubExp></Session></QRZDatabase>",
+        { status: 200, headers: { "Content-Type": "application/xml" } }
+      );
+    }
     if (u.includes("callook.info/")) {
       const m = u.match(/callook\.info\/([A-Z0-9]+)\/json/i);
       const call = m ? m[1].toUpperCase() : "K5TST";
@@ -69,11 +81,11 @@ async function run() {
     if (u.endsWith("/releases/latest")) {
       return new Response(
         JSON.stringify({
-          tag_name: "v0.1.0",
-          name: "W5CDN NTS Traffic Manager v0.1.0",
-          html_url: "https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v0.1.0",
-          published_at: "2026-11-28T00:00:00Z",
-          body: "Initial release",
+          tag_name: "v0.4.1",
+          name: "W5CDN NTS Traffic Manager v0.4.1",
+          html_url: "https://github.com/edenhare/w5cdn-nts-traffic/releases/tag/v0.4.1",
+          published_at: "2026-12-14T00:00:00Z",
+          body: "Automated E2E update release",
           assets: [],
         }),
         { status: 200 }
@@ -99,13 +111,28 @@ async function run() {
     await page.goto(srv.url, { waitUntil: "networkidle" });
     const title = await page.title();
     assert.ok(title.includes("W5CDN NTS Traffic Manager"), `Unexpected title: ${title}`);
+    assert.equal(
+      await page.evaluate(() => ({
+        queuesActive: document.getElementById("btnRailToggleQueues")?.classList.contains("active"),
+        detailActive: document.getElementById("btnRailToggleDetail")?.classList.contains("active"),
+      })).then((r) => r.queuesActive || r.detailActive),
+      false,
+      "Queues and Inspector rail buttons should not appear selected (blue/active) on startup"
+    );
 
-    // 1. Create Radiogram #101 with Callsign Lookup + Origin Lookup + Save & Add Another (#102) (CMP-01..CMP-04)
+    // 1. Create Radiogram #101 with Direction <-> Origin auto-sync, Callsign Lookup + Origin Lookup + Save & Add Another (#102)
     await page.click("#btnNewRg");
     await page.waitForSelector("#rgModal:not(.hidden)");
+    assert.equal(await page.inputValue("#rgDirection"), "ORIGINATED", "New radiogram should start Outbound (ORIGINATED)");
+    assert.equal(await page.inputValue("#rgOrigin"), "W5CDN", "Outbound radiogram should default Station of Origin to operator call");
     await page.fill("#rgNumber", "101");
     await page.click('[data-hx="HXC"]');
     await page.fill("#rgOrigin", "K5ORG");
+    assert.equal(await page.inputValue("#rgDirection"), "INBOUND", "Non-operator Station of Origin must switch Direction to INBOUND");
+    await page.selectOption("#rgDirection", "ORIGINATED");
+    assert.equal(await page.inputValue("#rgOrigin"), "W5CDN", "Selecting Outbound (ORIGINATED) must set Station of Origin to operator call");
+    await page.fill("#rgOrigin", "K5ORG");
+    assert.equal(await page.inputValue("#rgDirection"), "INBOUND", "Re-entering non-operator Station of Origin must switch Direction back to INBOUND");
     await page.click("#btnLookupOriginCall");
     await page.waitForFunction(() => document.getElementById("rgPlace")?.value.includes("TYLER"));
     await page.fill("#rgToCall", "K5TST");
@@ -202,19 +229,89 @@ async function run() {
     await page.click('#panelsModal [data-close="panelsModal"]');
     await page.waitForSelector("#panelsModal", { state: "hidden" });
 
-    // 6. Verify clicking #appVersionPill opens Preferences directly to Backup & Updates tab (UPD-01)
-    await page.click("#appVersionPill");
-    await page.waitForSelector("#settingsModal:not(.hidden)");
-    const sysVisible = await page.evaluate(
-      () => !document.getElementById("prefTabSystem").classList.contains("hidden")
+    // 6. Verify startup update pill, Configuration Required QRZ pill & dedicated Updates / QRZ views (UPD-01)
+    assert.equal(
+      await page.evaluate(() => Boolean(document.getElementById("opCallBadge"))),
+      false,
+      "Topbar must not contain opCallBadge"
     );
-    assert.ok(sysVisible, "Clicking #appVersionPill should open Preferences to Backup & Updates tab");
+    await page.waitForSelector("#btnUpdateBanner:not(.hidden)");
+    assert.equal(
+      (await page.textContent("#btnUpdateBanner"))?.trim(),
+      "Update 0.4.1 is available",
+      "Startup update check should render topbar update pill with version"
+    );
+    await page.click("#btnUpdateBanner");
+    await page.waitForSelector("#settingsModal:not(.hidden)");
+    assert.ok(
+      await page.isVisible("#prefTabUpdates"),
+      "Clicking update pill should open Preferences directly to Updates view"
+    );
     await page.click("#btnCheckUpdate");
     await page.waitForFunction(() =>
-      document.getElementById("updateStatusText")?.textContent?.includes("up to date")
+      document.getElementById("updateStatusText")?.textContent?.includes("0.4.1")
     );
+    await page.click("#btnCancelPrefsTop");
+    await page.waitForSelector("#settingsModal", { state: "hidden" });
 
-    // 7. Switch across all 9 W5CDN themes, Shared Suite Config Groups 1-2 & Digital Outbox (THM-01, STE-03, STE-04, DIG-01)
+    assert.equal(await page.isVisible("#lookupSourcePill"), true, "Unconfigured QRZ pill should be visible");
+    assert.equal((await page.textContent("#lookupSourcePill"))?.trim(), "Configuration Required");
+    await page.click("#lookupSourcePill");
+    await page.waitForSelector("#settingsModal:not(.hidden)");
+    assert.ok(await page.isVisible("#prefTabQrz"), "Clicking Configuration Required pill should open QRZ Lookup view");
+    assert.ok(await page.isVisible("#setLookupCacheTtl"), "Lookup Cache TTL should live in QRZ Lookup view");
+    assert.equal((await page.textContent("#qrzStatusPill"))?.trim(), "Unverified");
+
+    // Verify left-rail buttons inherit --font-size (matching Net Logger typography)
+    const railFontCheck = await page.evaluate(() => {
+      const btn = document.querySelector(".nav-rail .rail-btn");
+      const label = document.querySelector(".nav-rail .rail-label");
+      const rootFs = Number.parseFloat(window.getComputedStyle(document.body).fontSize);
+      const btnFs = btn ? Number.parseFloat(window.getComputedStyle(btn).fontSize) : 0;
+      const labelWeight = label ? window.getComputedStyle(label).fontWeight : "";
+      return { rootFs, btnFs, labelWeight };
+    });
+    assert.equal(railFontCheck.btnFs, railFontCheck.rootFs, "Left rail button must inherit body --font-size like Net Logger");
+    assert.equal(railFontCheck.labelWeight, "700", "Left rail label must use font-weight 700 like Net Logger");
+
+    // Test failed QRZ login -> Invalid (keeping Configuration Required visible), edit password -> Unverified, test good login -> Verified, edit user -> Unverified
+    await page.fill("#setQrzUser", "W5CDN");
+    await page.fill("#setQrzPass", "badpass");
+    await page.click("#btnTestQrz");
+    await page.waitForFunction(() => document.getElementById("qrzStatusPill")?.textContent?.trim() === "Invalid");
+    assert.equal(
+      await page.evaluate(() => !document.getElementById("lookupSourcePill")?.classList.contains("hidden")),
+      true,
+      "Invalid QRZ login must keep Configuration Required pill active"
+    );
+    await page.fill("#setQrzPass", "test-secret");
+    assert.equal((await page.textContent("#qrzStatusPill"))?.trim(), "Unverified");
+    await page.click("#btnTestQrz");
+    await page.waitForFunction(() => document.getElementById("qrzStatusPill")?.textContent?.trim() === "Verified");
+    assert.equal(
+      await page.evaluate(() => document.getElementById("lookupSourcePill")?.classList.contains("hidden")),
+      true,
+      "Verified QRZ login must hide Configuration Required pill"
+    );
+    await page.fill("#setQrzUser", "W5CDN2");
+    assert.equal((await page.textContent("#qrzStatusPill"))?.trim(), "Unverified");
+    await page.fill("#setQrzUser", "W5CDN");
+    await page.fill("#setQrzPass", "test-secret");
+    await page.click("#btnTestQrz");
+    await page.waitForFunction(() => document.getElementById("qrzStatusPill")?.textContent?.trim() === "Verified");
+
+    // 7. Switch across all 9 W5CDN themes, Operator/Station, NTS / Radiograms, Backup & Digital Outbox (THM-01, STE-03, STE-04, DIG-01)
+    const qrzPrefsRect = await page.$eval("#settingsModal .modal", (el) => {
+      const r = el.getBoundingClientRect();
+      return { width: Math.round(r.width), height: Math.round(r.height) };
+    });
+    await page.click('[data-pref-tab="appearance"]');
+    const appearancePrefsRect = await page.$eval("#settingsModal .modal", (el) => {
+      const r = el.getBoundingClientRect();
+      return { width: Math.round(r.width), height: Math.round(r.height) };
+    });
+    assert.equal(appearancePrefsRect.width, qrzPrefsRect.width, "NTS Preferences modal width must stay constant across views");
+    assert.equal(appearancePrefsRect.height, qrzPrefsRect.height, "NTS Preferences modal height must stay constant across views");
     await page.click('[data-pref-tab="operator"]');
     const prefScrollCheck = await page.evaluate(() => {
       const body = document.querySelector("#settingsModal .modal-body");
@@ -231,9 +328,15 @@ async function run() {
     await page.fill("#setOpCall", "W5CDN");
     await page.click("#btnPrefLookupOpCall");
     await page.waitForFunction(() => document.getElementById("setOpName")?.value.includes("W5CDN OPERATOR"));
+
+    await page.click('[data-pref-tab="nts"]');
+    assert.ok(await page.isVisible("#prefTabNts"), "NTS / Radiograms view should be visible");
     await page.selectOption("#setDefPrec", "P");
     await page.fill("#setDefHx", "HXG");
     await page.fill("#setAutoSyncSec", "15");
+
+    await page.click('[data-pref-tab="backup"]');
+    assert.ok(await page.isVisible("#btnExportBackup"), "Backup & Restore view should show backup buttons");
 
     await page.click('[data-pref-tab="digital"]');
     await page.check("#setDigPacket");
@@ -254,6 +357,19 @@ async function run() {
     }
     await page.click('[data-theme-pick="shack-dark"]');
     await page.click('#settingsForm button[type="submit"]');
+    await page.waitForSelector("#settingsModal", { state: "hidden" });
+    assert.equal(
+      await page.isVisible("#lookupSourcePill"),
+      false,
+      "Configuration Required pill must be hidden once QRZ preferences are configured"
+    );
+
+    // Reopen QRZ Lookup and confirm persisted Verified pill
+    await page.click("#btnSettings");
+    await page.waitForSelector("#settingsModal:not(.hidden)");
+    await page.click('[data-pref-tab="qrz"]');
+    assert.equal((await page.textContent("#qrzStatusPill"))?.trim(), "Verified");
+    await page.click("#btnCancelPrefsTop");
     await page.waitForSelector("#settingsModal", { state: "hidden" });
 
     // 8. Push Radiogram via Packet BBS / Outbox & Backup ZIP Round-Trip (DIG-02, BAK-01)
@@ -285,8 +401,18 @@ async function run() {
     await page.click("#btnShortcuts");
     await page.waitForSelector("#shortcutsModal:not(.hidden)");
     assert.ok((await page.locator("#shortcutsModal .shortcut-item").count()) >= 8);
+    assert.equal(await page.isVisible("#btnHelpReportBug"), true, "Help modal should include Report Bug on GitHub button");
     await page.click('#shortcutsModal [data-close="shortcutsModal"]');
     await page.waitForSelector("#shortcutsModal", { state: "hidden" });
+
+    // Persistent error acknowledgement dialog
+    await page.evaluate(() => window.showErrorDialog("Backup Restore Error", "NTS error detail for copy test", "Backup & Restore"));
+    await page.waitForSelector("#errorAlertBackdrop:not(.hidden)");
+    assert.equal((await page.textContent("#errorAlertMessage"))?.trim(), "NTS error detail for copy test");
+    assert.equal(await page.isVisible("#btnErrorCopy"), true, "Error dialog should show Copy Error button");
+    assert.equal(await page.isVisible("#btnErrorReportBug"), true, "Error dialog should show Report Bug on GitHub button");
+    await page.click("#btnErrorDismiss");
+    await page.waitForSelector("#errorAlertBackdrop", { state: "hidden" });
 
     // Collapsible dock panel toggle
     await page.click('[data-panel-collapse="queues"]');
@@ -294,7 +420,28 @@ async function run() {
     await page.click('[data-panel-collapse="queues"]');
     assert.ok(!(await page.evaluate(() => document.getElementById("panelQueues").classList.contains("pane-collapsed"))));
 
-    // Smart Suite App Switcher:
+    // Left-Rail Sibling Tools Launcher:
+    assert.equal(
+      await page.evaluate(() => Boolean(document.querySelector(".topbar #suiteAppSwitcher, .topbar .suite-switcher"))),
+      false,
+      "Topbar must not contain any suite switcher"
+    );
+    assert.equal(
+      await page.evaluate(() => {
+        const sw = document.getElementById("suiteAppSwitcher");
+        const nav = document.querySelector(".nav-rail");
+        const prefsBtn = document.getElementById("btnRailPrefs");
+        return Boolean(
+          sw &&
+          nav &&
+          prefsBtn &&
+          nav.contains(sw) &&
+          (sw.compareDocumentPosition(prefsBtn) & Node.DOCUMENT_POSITION_FOLLOWING)
+        );
+      }),
+      true,
+      "Sibling tools launcher must live in the left rail just above Prefs"
+    );
     const emptyInstallRoot = path.join(tmpDir, "empty-suite-install");
     fs.mkdirSync(emptyInstallRoot, { recursive: true });
     svc.setSuiteDiscoveryOptions({
@@ -329,7 +476,11 @@ async function run() {
     const twoAppIds = await page.locator("#suiteAppSwitcher [data-suite-launch]").evaluateAll((els) =>
       els.map((e) => e.getAttribute("data-suite-launch"))
     );
-    assert.deepEqual(twoAppIds, ["Net-Logger", "RadioPlanner"], "Suite switcher must show both installed sibling apps");
+    const twoAppLabels = await page.locator("#suiteAppSwitcher [data-suite-launch] .rail-label").evaluateAll((els) =>
+      els.map((e) => (e.textContent || "").trim())
+    );
+    assert.deepEqual(twoAppIds, ["RadioPlanner", "Net-Logger"], "NTS left rail must order sibling apps as Planner, Logger");
+    assert.deepEqual(twoAppLabels, ["Planner", "Logger"], "NTS left rail labels must be Planner, Logger");
 
     // 10. Exhaustive UI Element & Interactive Control Audit (every [id] in index.html & every $(...) in app.js)
     const htmlSource = fs.readFileSync(path.resolve("src", "renderer", "index.html"), "utf8");
@@ -371,7 +522,7 @@ async function run() {
     await page.dispatchEvent("#setFontSize", "input");
     await page.fill("#setCallsignSize", "16");
     await page.dispatchEvent("#setCallsignSize", "input");
-    await page.click('[data-pref-tab="operator"]');
+    await page.click('[data-pref-tab="qrz"]');
     await page.click('[data-toggle-secret="setQrzPass"]');
     assert.equal(await page.getAttribute("#setQrzPass", "type"), "text", "Secret toggle should reveal password input");
     await page.click('[data-toggle-secret="setQrzPass"]');

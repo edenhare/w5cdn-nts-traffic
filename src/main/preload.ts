@@ -41,6 +41,10 @@ const ntsApi = {
   applyUpdate: () => ipcRenderer.invoke("update:apply"),
   listSuiteApps: () => ipcRenderer.invoke("suite:listApps"),
   launchSuiteApp: (targetAppId: string) => ipcRenderer.invoke("suite:launchApp", targetAppId),
+  buildBugReport: (req?: { title?: string; error?: string; context?: string }) =>
+    ipcRenderer.invoke("diagnostics:bugReport", req),
+  openBugReport: (req?: { title?: string; error?: string; context?: string }) =>
+    ipcRenderer.invoke("diagnostics:openBugReport", req),
 
   lookupCallsign: (callsign: string, refresh?: boolean) =>
     ipcRenderer.invoke("lookup:callsign", callsign, refresh),
