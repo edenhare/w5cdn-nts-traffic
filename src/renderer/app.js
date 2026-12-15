@@ -41,6 +41,7 @@ function createHttpRpcBridge() {
     exportBackup: () => rpc("exportBackup"),
     restoreBackup: () => rpc("restoreBackup"),
     checkUpdate: () => rpc("checkUpdate"),
+    getUpdateProgress: () => rpc("getUpdateProgress"),
     applyUpdate: () => rpc("applyUpdate"),
     listSuiteApps: () => rpc("listSuiteApps"),
     launchSuiteApp: (targetAppId) => rpc("launchSuiteApp", targetAppId),
@@ -945,7 +946,13 @@ function renderUpdateStatus(status) {
   } else {
     bannerBtn.classList.add("hidden");
   }
-  $("btnApplyUpdate").classList.toggle("hidden", !(status.update_available && status.can_self_update));
+  const applyBtn = $("btnApplyUpdate");
+  const canInstall = Boolean(status.update_available && status.can_self_update);
+  applyBtn.classList.toggle("hidden", !canInstall);
+  if (canInstall) {
+    const verLabel = status.latest_version ? ` v${String(status.latest_version).replace(/^v/i, "")}` : "";
+    applyBtn.textContent = `Download & Install${verLabel}`;
+  }
 
   const relLink = $("updateReleaseLink");
   if (status.release_url) {
@@ -1483,12 +1490,83 @@ async function init() {
     }
   });
 
+  const renderUpdateProgress = (prog) => {
+    const wrap = $("updateProgressWrap");
+    const bar = $("updateProgressBar");
+    const meta = $("updateProgressMeta");
+    if (!wrap || !bar || !meta) return;
+    if (!prog || prog.stage === "idle") {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.classList.remove("hidden");
+    const pct = typeof prog.percent === "number" ? Math.max(0, Math.min(100, prog.percent)) : (prog.stage === "installing" ? 100 : 12);
+    bar.style.width = `${pct}%`;
+    meta.textContent = prog.message || "Updating...";
+    if (prog.message) $("updateStatusText").textContent = prog.message;
+  };
+
   $("btnCheckUpdate").addEventListener("click", () => runUpdateCheck(false));
   $("btnApplyUpdate").addEventListener("click", async () => {
-    $("updateStatusText").textContent = "Downloading and verifying SHA-256 checksum...";
-    const res = await api.applyUpdate();
-    $("updateStatusText").textContent = res.message || "";
-    showToast(res.message || "Update action finished");
+    const status = state.updateStatus;
+    const targetVer = status?.latest_version ? `v${String(status.latest_version).replace(/^v/i, "")}` : "the latest version";
+    if (!window.confirm(`Download, SHA-256 verify, and install ${targetVer}?\n\nA backup (nts_traffic.pre_update.bak) will be created automatically, and W5CDN NTS Traffic Manager will install the update and restart.`)) {
+      return;
+    }
+    const applyBtn = $("btnApplyUpdate");
+    const checkBtn = $("btnCheckUpdate");
+    applyBtn.disabled = true;
+    checkBtn.disabled = true;
+    applyBtn.textContent = "Downloading...";
+    renderUpdateProgress({ stage: "checking", percent: 5, message: `Starting update to ${targetVer}...` });
+
+    const pollTimer = setInterval(async () => {
+      try {
+        const p = typeof api.getUpdateProgress === "function" ? await api.getUpdateProgress() : null;
+        if (p && p.stage && p.stage !== "idle") {
+          renderUpdateProgress(p);
+          if (p.stage === "downloading" && typeof p.percent === "number") {
+            applyBtn.textContent = `Downloading ${p.percent}%...`;
+          } else if (p.stage === "verifying") {
+            applyBtn.textContent = "Verifying SHA-256...";
+          } else if (p.stage === "backing_up") {
+            applyBtn.textContent = "Backing up...";
+          } else if (p.stage === "installing") {
+            applyBtn.textContent = "Installing & Restarting...";
+          }
+        }
+      } catch {
+        // ignore transient poll errors while closing
+      }
+    }, 250);
+
+    try {
+      const res = await api.applyUpdate();
+      if (!res?.ok) {
+        renderUpdateProgress({ stage: "idle" });
+        const errMsg = res?.message || "Update failed.";
+        $("updateStatusText").textContent = `Update failed: ${errMsg}`;
+        showErrorDialog("Update Failed", errMsg, "Application Updates");
+        applyBtn.disabled = false;
+        renderUpdateStatus(state.updateStatus);
+      } else {
+        $("updateStatusText").textContent = res.message || "Installing update and restarting...";
+        renderUpdateProgress({ stage: "installing", percent: 100, message: res.message || "Installing update and restarting..." });
+        $("btnUpdateBanner")?.classList.add("hidden");
+        applyBtn.textContent = "Installing & Restarting...";
+        showToast(res.message || "Update verified. Installing and restarting...");
+      }
+    } catch (err) {
+      renderUpdateProgress({ stage: "idle" });
+      const errMsg = err instanceof Error ? err.message : String(err);
+      $("updateStatusText").textContent = `Update failed: ${errMsg}`;
+      showErrorDialog("Update Failed", errMsg, "Application Updates");
+      applyBtn.disabled = false;
+      renderUpdateStatus(state.updateStatus);
+    } finally {
+      clearInterval(pollTimer);
+      checkBtn.disabled = false;
+    }
   });
 
   const markQrzUnverified = () => renderQrzStatusPill("unverified");

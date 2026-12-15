@@ -91,7 +91,7 @@ interface SharedDigitalRoutingPayload {
   updated_at: string;
 }
 
-export const APP_VERSION = "0.4.1";
+export const APP_VERSION = "0.4.2";
 export const APP_NAME = "W5CDN NTS Traffic Manager";
 export const UPDATE_REPO = "edenhare/w5cdn-nts-traffic";
 
