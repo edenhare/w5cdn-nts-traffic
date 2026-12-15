@@ -23,6 +23,7 @@ import { app, BrowserWindow, Menu, session, shell } from "electron";
 import {
   SUITE_DESKTOP_CSP,
   appendSuiteDiagnosticLog,
+  cleanupUpdateStaging,
   loadSuiteWindowState,
   sanitizeHttpUrl,
   saveSuiteWindowState,
@@ -62,6 +63,7 @@ async function createWindow(): Promise<void> {
   const isSmoke = process.env.NTS_TRAFFIC_SMOKE_TEST === "1";
   const paths = resolveSuitePaths(app.getPath("appData"));
   fs.mkdirSync(paths.appDataDir, { recursive: true });
+  cleanupUpdateStaging(paths.appDataDir);
   fs.mkdirSync(paths.sharedRadiogramsDir, { recursive: true });
   fs.mkdirSync(paths.sharedOutboxDir, { recursive: true });
 
