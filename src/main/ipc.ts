@@ -28,6 +28,7 @@ import {
   type SuiteDiscoveryOptions,
   type SuiteLaunchResult,
   type UpdateCheckResult,
+  type UpdateProgressEvent,
   applyGitUpdate,
   applyStandaloneUpdate,
   buildNtsBbsSubject,
@@ -90,6 +91,7 @@ export interface NtsServiceLayer {
   formatBookText: (bookId: number) => string;
   getMonthlySarStats: (month: string) => ReturnType<TrafficDatabase["getMonthlySarStats"]>;
   checkUpdate: () => Promise<UpdateCheckResult>;
+  getUpdateProgress: () => UpdateProgressEvent;
   applyUpdate: () => Promise<{ ok: boolean; message: string; [key: string]: unknown }>;
   listSuiteApps: () => SuiteAppDiscoveryResult;
   launchSuiteApp: (targetAppId: SuiteAppId) => SuiteLaunchResult;
@@ -113,6 +115,13 @@ export function createNtsServiceLayer(
 ): NtsServiceLayer {
   const lookupClient = new CallsignLookupClient(`W5CDN-NTSTraffic/${APP_VERSION}`);
   const fetchImpl = opts?.fetchImpl ?? fetch;
+  let lastUpdateProgress: UpdateProgressEvent = {
+    stage: "idle",
+    percent: null,
+    downloaded_bytes: 0,
+    total_bytes: 0,
+    message: "",
+  };
   const projectRoot = path.resolve(__dirname, "..", "..");
   const sharedDir = path.dirname(db.getSettings().radiograms_dir);
   let suiteDiscoveryOpts: SuiteDiscoveryOptions = {
@@ -290,7 +299,15 @@ export function createNtsServiceLayer(
         offlineOnly: opts?.offlineOnly,
         fetchFn: fetchImpl,
       }),
+    getUpdateProgress: () => lastUpdateProgress,
     applyUpdate: async () => {
+      lastUpdateProgress = {
+        stage: "checking",
+        percent: 0,
+        downloaded_bytes: 0,
+        total_bytes: 0,
+        message: "Checking latest GitHub Release...",
+      };
       try {
         const status = await checkForUpdate({
           currentVersion: APP_VERSION,
@@ -300,6 +317,13 @@ export function createNtsServiceLayer(
           fetchFn: fetchImpl,
         });
         if (!status.update_available) {
+          lastUpdateProgress = {
+            stage: "idle",
+            percent: null,
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            message: status.message || "",
+          };
           return { ok: false, message: status.message || `${APP_NAME} is already up to date.` };
         }
         const mode = detectInstallMode();
@@ -313,11 +337,21 @@ export function createNtsServiceLayer(
             checksumUrl: status.checksum_url,
             fetchFn: fetchImpl,
             createPreUpdateBackupFn: () => db.createPreUpdateBackup(),
+            onProgress: (ev) => {
+              lastUpdateProgress = ev;
+            },
             onRestartRequested: opts?.onRestartRequested,
           });
           return { ...res, ok: Boolean(res.ok), message: String(res.message || "") };
         }
         if (mode === "git") {
+          lastUpdateProgress = {
+            stage: "installing",
+            percent: null,
+            downloaded_bytes: 0,
+            total_bytes: 0,
+            message: "Updating Git checkout...",
+          };
           const res = await applyGitUpdate({
             currentVersion: APP_VERSION,
             appName: APP_NAME,
@@ -325,12 +359,27 @@ export function createNtsServiceLayer(
           });
           return { ...res, ok: Boolean(res.ok), message: String(res.message || "") };
         }
+        lastUpdateProgress = {
+          stage: "idle",
+          percent: null,
+          downloaded_bytes: 0,
+          total_bytes: 0,
+          message: "",
+        };
         return {
           ok: false,
           message: "Download the latest installer from the GitHub Releases page.",
         };
       } catch (err) {
-        return { ok: false, message: safeUpdateErrorMessage(err) };
+        const msg = safeUpdateErrorMessage(err);
+        lastUpdateProgress = {
+          stage: "error",
+          percent: null,
+          downloaded_bytes: 0,
+          total_bytes: 0,
+          message: msg,
+        };
+        return { ok: false, message: msg };
       }
     },
     listSuiteApps: () => discoverInstalledSuiteApps(suiteDiscoveryOpts),
@@ -434,6 +483,7 @@ export function registerIpcHandlers(
   });
 
   ipcMain.handle("update:check", () => svc.checkUpdate());
+  ipcMain.handle("update:progress", () => svc.getUpdateProgress());
   ipcMain.handle("update:apply", () => svc.applyUpdate());
   ipcMain.handle("suite:listApps", () => svc.listSuiteApps());
   ipcMain.handle("suite:launchApp", (_e, targetAppId: SuiteAppId) => svc.launchSuiteApp(targetAppId));

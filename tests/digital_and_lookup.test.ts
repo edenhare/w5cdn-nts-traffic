@@ -419,6 +419,7 @@ describe("QRZ / Callook lookup & Digital Packet/Winlink delivery", () => {
     expect((await rpc("importSharedFolder")).body.ok).toBe(true);
     expect((await rpc("exportBackup")).body.ok).toBe(true);
     expect((await rpc("checkUpdate")).body.ok).toBe(true);
+    expect((await rpc("getUpdateProgress")).body.ok).toBe(true);
     expect((await rpc("applyUpdate")).body.ok).toBe(true);
     expect((await rpc("listSuiteApps")).body.ok).toBe(true);
     expect((await rpc("launchSuiteApp", ["NotInstalled"])).body.ok).toBe(true);

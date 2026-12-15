@@ -38,6 +38,7 @@ const ntsApi = {
   restoreBackup: () => ipcRenderer.invoke("settings:restoreBackup"),
 
   checkUpdate: () => ipcRenderer.invoke("update:check"),
+  getUpdateProgress: () => ipcRenderer.invoke("update:progress"),
   applyUpdate: () => ipcRenderer.invoke("update:apply"),
   listSuiteApps: () => ipcRenderer.invoke("suite:listApps"),
   launchSuiteApp: (targetAppId: string) => ipcRenderer.invoke("suite:launchApp", targetAppId),

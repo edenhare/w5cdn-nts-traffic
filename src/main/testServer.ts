@@ -83,6 +83,9 @@ export function startTestHttpServer(
           case "checkUpdate":
             result = await svc.checkUpdate();
             break;
+          case "getUpdateProgress":
+            result = svc.getUpdateProgress();
+            break;
           case "applyUpdate":
             result = await svc.applyUpdate();
             break;
